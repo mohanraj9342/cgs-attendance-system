@@ -417,10 +417,10 @@ def geocode_address(address):
 
 # ====================== UNIFIED VALIDATION SYSTEM ======================
 
-def get_company_setting(cursor, setting_name):
+def get_company_setting(cursor, setting_key):
     """Get a company setting value"""
     try:
-        cursor.execute("SELECT setting_value FROM company_settings WHERE setting_name = %s",  (setting_name,))
+        cursor.execute("SELECT setting_value FROM company_settings WHERE setting_key = %s",  (setting_key,))
         result = cursor.fetchone()
         return result['setting_value'] if result else None
     except Exception:
@@ -903,8 +903,10 @@ def get_attendance():
         for record in attendance_records:
             try:
                 if record['check_in_time'] and record['check_out_time']:
-                    checkin_dt = datetime.strptime(str(record['check_in_time']), "%H:%M:%S")
-                    checkout_dt = datetime.strptime(str(record['check_out_time']), "%H:%M:%S")
+                    checkin_str = str(record['check_in_time']).split('.')[0]
+                    checkout_str = str(record['check_out_time']).split('.')[0]
+                    checkin_dt = datetime.strptime(checkin_str, "%H:%M:%S")
+                    checkout_dt = datetime.strptime(checkout_str, "%H:%M:%S")
                     time_diff = checkout_dt - checkin_dt
                     record['hours_worked'] = round(time_diff.total_seconds() / 3600, 1)
                 else:
@@ -971,8 +973,10 @@ def get_employee_report(user_id):
                 }
                 
                 if record_dict.get('check_in_time') and record_dict.get('check_out_time'):
-                    checkin_dt = datetime.strptime(str(record_dict['check_in_time']), "%H:%M:%S")
-                    checkout_dt = datetime.strptime(str(record_dict['check_out_time']), "%H:%M:%S")
+                    checkin_str = str(record_dict['check_in_time']).split('.')[0]
+                    checkout_str = str(record_dict['check_out_time']).split('.')[0]
+                    checkin_dt = datetime.strptime(checkin_str, "%H:%M:%S")
+                    checkout_dt = datetime.strptime(checkout_str, "%H:%M:%S")
                     time_diff = checkout_dt - checkin_dt
                     record_dict['hours_worked'] = round(time_diff.total_seconds() / 3600, 1)
                 else:
@@ -1095,7 +1099,7 @@ def get_admin_settings():
         cursor = conn.cursor()
         
         # Get all company settings
-        cursor.execute("SELECT * FROM company_settings ORDER BY setting_name")
+        cursor.execute("SELECT * FROM company_settings ORDER BY setting_key")
         settings = cursor.fetchall()
         
         conn.close()
@@ -1125,19 +1129,19 @@ def update_admin_settings():
         cursor.execute("""
             UPDATE company_settings 
             SET setting_value = %s 
-            WHERE setting_name = 'office_address'
+            WHERE setting_key = 'office_address'
         """,  (office_address,))
         
         cursor.execute("""
             UPDATE company_settings 
             SET setting_value = %s 
-            WHERE setting_name = 'office_radius'
+            WHERE setting_key = 'office_radius'
         """,  (office_radius,))
         
         cursor.execute("""
             UPDATE company_settings 
             SET setting_value = %s 
-            WHERE setting_name = 'geofencing_enabled'
+            WHERE setting_key = 'geofencing_enabled'
         """,  ('true' if geofencing_enabled else 'false',))
         
         # Geocode office address if provided
@@ -1148,13 +1152,13 @@ def update_admin_settings():
                 cursor.execute("""
                     UPDATE company_settings 
                     SET setting_value = %s 
-                    WHERE setting_name = 'office_lat'
+                    WHERE setting_key = 'office_lat'
                 """,  (str(geocode_result['lat']),))
                 
                 cursor.execute("""
                     UPDATE company_settings 
                     SET setting_value = %s 
-                    WHERE setting_name = 'office_lon'
+                    WHERE setting_key = 'office_lon'
                 """,  (str(geocode_result['lon']),))
                 
                 geocode_message = f'Settings updated! Office coordinates: {geocode_result["lat"]:.6f}, {geocode_result["lon"]:.6f}'
@@ -1410,9 +1414,9 @@ def update_remote_request(request_id):
         
         cursor.execute("""
             UPDATE remote_work_requests 
-            SET status = %s, review_notes = %s, reviewed_by = %s, reviewed_at = CURRENT_TIMESTAMP
-            WHERE id = %s
-        """, (new_status, review_notes, session['user_id'], request_id))
+            SET status = %s, updated_at = CURRENT_TIMESTAMP
+            WHERE request_id = %s
+        """, (new_status, request_id))
         
         conn.commit()
         conn.close()
@@ -2024,8 +2028,10 @@ def view_attendance():
         for record in attendance_records:
             try:
                 if record['check_in_time'] and record['check_out_time']:
-                    checkin_dt = datetime.strptime(str(record['check_in_time']), "%H:%M:%S")
-                    checkout_dt = datetime.strptime(str(record['check_out_time']), "%H:%M:%S")
+                    checkin_str = str(record['check_in_time']).split('.')[0]
+                    checkout_str = str(record['check_out_time']).split('.')[0]
+                    checkin_dt = datetime.strptime(checkin_str, "%H:%M:%S")
+                    checkout_dt = datetime.strptime(checkout_str, "%H:%M:%S")
                     time_diff = checkout_dt - checkin_dt
                     record['hours_worked'] = round(time_diff.total_seconds() / 3600, 1)
                 else:
