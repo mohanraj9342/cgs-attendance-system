@@ -697,11 +697,13 @@ def create_employee():
                 geocode_message = 'Employee added, but unable to geocode remote address. Manual configuration needed.'
         
         # Insert new employee with geofencing support
+        # Insert new employee with geofencing support and default leave balances (20 vacation, 12 sick days)
         hashed_password = generate_password_hash(password)
         cursor.execute("""
             INSERT INTO users (employee_name, username, password, role, work_mode, 
-                             remote_address, remote_lat, remote_lon) 
-            VALUES (%s, %s, %s, 'employee', %s, %s, %s, %s)
+                             remote_address, remote_lat, remote_lon,
+                             vacation_days_total, sick_days_total, vacation_days_taken, sick_days_taken) 
+            VALUES (%s, %s, %s, 'employee', %s, %s, %s, %s, 20, 12, 0, 0)
         """, (name, username, hashed_password, work_mode, remote_address, remote_lat, remote_lon))
         
         conn.commit()
@@ -1391,6 +1393,13 @@ def update_remote_request(request_id):
             data = request.form.to_dict()
         
         action = data.get('action')
+        if action:
+            action = action.strip().lower()
+            if 'approve' in action:
+                action = 'approve'
+            elif 'reject' in action:
+                action = 'reject'
+        
         review_notes = data.get('review_notes', '').strip()
         
         if action not in ['approve', 'reject']:
@@ -2117,8 +2126,23 @@ def myleave():
         history = cursor.fetchall()
         conn.close()
         # Compute remaining
-        vac_remaining = (balances.get('vacation_days_total',0) - balances.get('vacation_days_taken',0)) if balances else 0
-        sick_remaining = (balances.get('sick_days_total',0) - balances.get('sick_days_taken',0)) if balances else 0
+        if balances:
+            if isinstance(balances, dict):
+                vac_total = balances.get('vacation_days_total', 0) or 0
+                sick_total = balances.get('sick_days_total', 0) or 0
+                vac_taken = balances.get('vacation_days_taken', 0) or 0
+                sick_taken = balances.get('sick_days_taken', 0) or 0
+            else:
+                # Tuple fallback
+                vac_total = balances[0] or 0
+                sick_total = balances[1] or 0
+                vac_taken = balances[2] or 0
+                sick_taken = balances[3] or 0
+        else:
+            vac_total = sick_total = vac_taken = sick_taken = 0
+            
+        vac_remaining = vac_total - vac_taken
+        sick_remaining = sick_total - sick_taken
 
         # Status counters
         status_counts = {'Approved':0,'Rejected':0,'Pending':0}
@@ -2213,13 +2237,24 @@ def request_leave():
             conn.close()
             return error_response('User not found for leave.')
 
+        if isinstance(balances, dict):
+            vac_total = balances.get('vacation_days_total', 0) or 0
+            sick_total = balances.get('sick_days_total', 0) or 0
+            vac_taken = balances.get('vacation_days_taken', 0) or 0
+            sick_taken = balances.get('sick_days_taken', 0) or 0
+        else:
+            vac_total = balances[0] or 0
+            sick_total = balances[1] or 0
+            vac_taken = balances[2] or 0
+            sick_taken = balances[3] or 0
+
         if leave_type in ('Vacation','Personal Day'):
-            remaining = balances['vacation_days_total'] - balances['vacation_days_taken']
+            remaining = vac_total - vac_taken
             if days_requested > remaining:
                 conn.close()
                 return error_response(f'Insufficient vacation balance. You have {remaining} day(s) left.')
         elif leave_type == 'Sick Leave':
-            remaining = balances['sick_days_total'] - balances['sick_days_taken']
+            remaining = sick_total - sick_taken
             if days_requested > remaining:
                 conn.close()
                 return error_response(f'Insufficient sick leave balance. You have {remaining} day(s) left.')
@@ -2337,6 +2372,13 @@ def review_leave_request(leave_id):
             data = request.form.to_dict()
         
         decision = data.get('decision')  # 'Approve' or 'Reject'
+        if decision:
+            decision = decision.strip().lower()
+            if 'approve' in decision:
+                decision = 'Approve'
+            elif 'reject' in decision:
+                decision = 'Reject'
+                
         if decision not in ('Approve', 'Reject'):
             return jsonify({'success': False, 'message': 'Invalid decision.'}), 400
         
@@ -2352,15 +2394,15 @@ def review_leave_request(leave_id):
             conn.close()
             return jsonify({'success': False, 'message': 'Leave request not found.'}), 404
         
-        req_status = req['status'] if isinstance(req, dict) else req[8]
+        req_status = req['status'] if isinstance(req, dict) else req[6]
         if req_status != 'Pending':
             conn.close()
             return jsonify({'success': False, 'message': 'Request already processed.'}), 400
         
         # Calculate days
-        start_date = req['start_date'] if isinstance(req, dict) else req[5]
-        end_date = req['end_date'] if isinstance(req, dict) else req[6]
-        leave_type = req['leave_type'] if isinstance(req, dict) else req[4]
+        start_date = req['start_date'] if isinstance(req, dict) else req[3]
+        end_date = req['end_date'] if isinstance(req, dict) else req[4]
+        leave_type = req['leave_type'] if isinstance(req, dict) else req[2]
         user_id = req['user_id'] if isinstance(req, dict) else req[1]
         
         from datetime import datetime
@@ -2747,6 +2789,13 @@ def admin_compoff_requests():
 @admin_required
 def review_compoff(request_id):
     decision = request.form.get('decision')  # Approve / Reject
+    if decision:
+        decision = decision.strip().lower()
+        if 'approve' in decision:
+            decision = 'Approve'
+        elif 'reject' in decision:
+            decision = 'Reject'
+            
     if decision not in ('Approve','Reject'):
         flash('Invalid decision','error'); return redirect(url_for('admin_compoff_requests'))
     admin_id = session.get('user_id')
@@ -2756,7 +2805,9 @@ def review_compoff(request_id):
         req = cursor.fetchone()
         if not req:
             conn.close(); flash('Request not found','error'); return redirect(url_for('admin_compoff_requests'))
-        if req['status'] != 'Pending':
+        
+        req_status = req['status'] if isinstance(req, dict) else req[5]
+        if req_status != 'Pending':
             conn.close(); flash('Already reviewed','info'); return redirect(url_for('admin_compoff_requests'))
         cursor2 = conn.cursor()
         if decision == 'Approve':
@@ -2796,16 +2847,22 @@ def credit_compoff(attendance_id):
         att = cursor.fetchone()
         if not att:
             conn.close(); flash('Attendance record not found','error'); return redirect(request.referrer or url_for('admin_dashboard'))
-        if att['attendance_type'] != 'Comp-Off':
+        att_type = att['attendance_type'] if isinstance(att, dict) else att[3]
+        credited = att['compoff_credited'] if isinstance(att, dict) else att[4]
+        check_in = att['check_in_time'] if isinstance(att, dict) else att[5]
+        check_out = att['check_out_time'] if isinstance(att, dict) else att[6]
+        user_id = att['user_id'] if isinstance(att, dict) else att[1]
+
+        if att_type != 'Comp-Off':
             conn.close(); flash('Not a Comp-Off attendance day','error'); return redirect(request.referrer or url_for('admin_dashboard'))
-        if att['compoff_credited']:
+        if credited:
             conn.close(); flash('Already credited','info'); return redirect(request.referrer or url_for('admin_dashboard'))
         # Require checkout completed (worked day)
-        if not att['check_in_time'] or not att['check_out_time']:
+        if not check_in or not check_out:
             conn.close(); flash('Incomplete attendance cannot be credited','error'); return redirect(request.referrer or url_for('admin_dashboard'))
         cursor2 = conn.cursor()
         cursor2.execute("UPDATE attendance SET compoff_credited=1 WHERE attendance_id=%s", (attendance_id,))
-        cursor2.execute("UPDATE users SET compoff_balance = compoff_balance + 1 WHERE user_id=%s", (att['user_id'],))
+        cursor2.execute("UPDATE users SET compoff_balance = compoff_balance + 1 WHERE user_id=%s", (user_id,))
         conn.commit(); conn.close(); flash('Comp-off day credited','success')
         return redirect(request.referrer or url_for('admin_dashboard'))
     except Exception as e:
@@ -3203,11 +3260,35 @@ def migrate_database():
         flash(f'Migration error: {str(e)}', 'error')
         return redirect(url_for('admin_dashboard'))
 
+def init_db_leave_balances():
+    """Self-healing function to initialize default leave balances for existing users"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        
+        # 1. Update existing users with 0 or NULL leave balances to have 20 vacation and 12 sick days
+        cursor.execute("""
+            UPDATE users 
+            SET vacation_days_total = 20, sick_days_total = 12 
+            WHERE role = 'employee' AND (vacation_days_total = 0 OR vacation_days_total IS NULL)
+        """)
+        updated_count = cursor.rowcount
+        if updated_count > 0:
+            print(f"[Self-Healing] Updated leave balances for {updated_count} existing employee(s).")
+            conn.commit()
+        
+        conn.close()
+    except Exception as e:
+        print(f"[Self-Healing] Warning: Failed to run startup DB update: {e}")
+
 if __name__ == '__main__':
     print("Starting CGS Attendance Management System...")
     print("Admin Panel: Login with admin credentials")
     print("Employee Portal: Login with employee credentials")
     print("Access: http://localhost:5000")
+    
+    # Run self-healing check
+    init_db_leave_balances()
     
     # Force auto-reload for development ease
     debug_mode = True 
