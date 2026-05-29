@@ -4,236 +4,249 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Employee Dashboard - CGS Attendance</title>
-  <link rel="stylesheet" href="/styles.css">
-  <style>
-    .dashboard-container {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 20px;
-    }
-    
-    .user-info {
-      background: #f5f5f5;
-      padding: 15px;
-      border-radius: 4px;
-      margin-bottom: 20px;
-    }
-    
-    .user-info p {
-      margin: 5px 0;
-    }
-    
-    .buttons {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 20px;
-    }
-    
-    .btn {
-      padding: 10px 20px;
-      background: #007bff;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 14px;
-    }
-    
-    .btn:hover {
-      background: #0056b3;
-    }
-    
-    .btn-logout {
-      background: #dc3545;
-    }
-    
-    .btn-logout:hover {
-      background: #c82333;
-    }
-    
-    .section {
-      background: white;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      padding: 20px;
-      margin-bottom: 20px;
-    }
-    
-    .section h3 {
-      margin-top: 0;
-    }
-    
-    .alert {
-      padding: 15px;
-      margin-bottom: 15px;
-      border-radius: 4px;
-    }
-    
-    .alert-error {
-      background: #f8d7da;
-      color: #721c24;
-      border: 1px solid #f5c6cb;
-    }
-    
-    .alert-success {
-      background: #d4edda;
-      color: #155724;
-      border: 1px solid #c3e6cb;
-    }
-    
-    .loading {
-      text-align: center;
-      padding: 20px;
-      color: #666;
-    }
-  </style>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 </head>
 <body>
-  <div class="dashboard-container">
-    <h1>Employee Dashboard</h1>
-    
-    <!-- User Info -->
-    <div class="user-info" id="userInfo">
-      <p><strong>Welcome!</strong></p>
-      <p id="userNameDisplay"></p>
-      <p id="userRoleDisplay"></p>
-    </div>
+  <div class="app-layout">
 
-    <!-- Action Buttons -->
-    <div class="buttons">
-      <button class="btn" onclick="loadDashboard()">Refresh</button>
-      <button class="btn btn-logout" onclick="handleLogout()">Logout</button>
-    </div>
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <h2>CGS Attendance</h2>
+        <span>Employee Portal</span>
+      </div>
+      <ul class="sidebar-nav">
+        <li class="nav-section">Main</li>
+        <li class="nav-item">
+          <button class="nav-link active" onclick="showSection('home', this)" id="nav-home">
+            <span class="nav-icon">&#127968;</span> Dashboard
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('mark', this)" id="nav-mark">
+            <span class="nav-icon">&#9989;</span> Mark Attendance
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('history', this)" id="nav-history">
+            <span class="nav-icon">&#128197;</span> My Attendance
+          </button>
+        </li>
+        <li class="nav-section">Requests</li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('leave', this)" id="nav-leave">
+            <span class="nav-icon">&#128221;</span> Apply Leave
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('wfh', this)" id="nav-wfh">
+            <span class="nav-icon">&#128187;</span> Work From Home
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('requests', this)" id="nav-requests">
+            <span class="nav-icon">&#128203;</span> My Requests
+          </button>
+        </li>
+      </ul>
+      <div class="sidebar-footer">
+        <div class="sidebar-user">
+          <div class="user-avatar" id="userAvatar">E</div>
+          <div class="user-info">
+            <div class="user-name" id="sidebarUserName">Employee</div>
+            <div class="user-role">Employee</div>
+          </div>
+        </div>
+      </div>
+    </aside>
 
-    <!-- Alerts -->
-    <div id="alertContainer"></div>
+    <!-- Main Content -->
+    <main class="main-content">
+      <header class="top-header">
+        <button class="menu-toggle" onclick="toggleSidebar()">&#9776;</button>
+        <h1 class="page-title" id="pageTitle">Dashboard</h1>
+        <div class="header-actions">
+          <button class="btn btn-outline btn-sm" onclick="handleLogout()">Logout</button>
+        </div>
+      </header>
 
-    <!-- Dashboard Content -->
-    <div id="dashboardContent">
-      <div class="loading">Loading...</div>
-    </div>
+      <div class="page-content">
+        <div class="toast-container" id="toastContainer"></div>
+
+        <!-- HOME SECTION -->
+        <div class="section-content active" id="section-home">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-icon green">&#9989;</div>
+              <div>
+                <div class="stat-value" id="statTodayStatus">--</div>
+                <div class="stat-label">Today's Status</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon purple">&#128338;</div>
+              <div>
+                <div class="stat-value" id="statWorkHours">--</div>
+                <div class="stat-label">Work Hours Today</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon orange">&#128221;</div>
+              <div>
+                <div class="stat-value" id="statPendingReqs">0</div>
+                <div class="stat-label">Pending Requests</div>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>Quick Actions</h3></div>
+            <div class="card-body">
+              <div class="btn-group flex-wrap">
+                <button class="btn btn-primary btn-lg" onclick="showSection('mark', document.getElementById('nav-mark'))">Mark Attendance</button>
+                <button class="btn btn-outline btn-lg" onclick="showSection('leave', document.getElementById('nav-leave'))">Apply Leave</button>
+                <button class="btn btn-outline btn-lg" onclick="showSection('wfh', document.getElementById('nav-wfh'))">Work From Home</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MARK ATTENDANCE SECTION -->
+        <div class="section-content" id="section-mark">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>Check In / Check Out</h3></div>
+              <div class="card-body">
+                <div id="attendanceStatus" class="mb-2">
+                  <p class="text-muted">Fetching status...</p>
+                </div>
+                <div class="mb-2">
+                  <button class="btn btn-primary btn-lg w-full" id="btnCheckIn" onclick="performCheckIn()">Check In</button>
+                  <button class="btn btn-danger btn-lg w-full mt-1" id="btnCheckOut" onclick="performCheckOut()" style="display:none">Check Out</button>
+                </div>
+                <div id="locationDisplay" class="text-muted" style="font-size:0.85rem"></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>Your Location</h3></div>
+              <div class="card-body" style="padding:0">
+                <div class="map-container map-container-sm" id="checkInMap"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ATTENDANCE HISTORY SECTION -->
+        <div class="section-content" id="section-history">
+          <div class="card">
+            <div class="card-header"><h3>My Attendance History</h3></div>
+            <div class="card-body">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Date</th><th>Check In</th><th>Check Out</th><th>Duration</th><th>Status</th></tr>
+                </thead>
+                <tbody id="historyTableBody">
+                  <tr><td colspan="5" class="table-empty">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- APPLY LEAVE SECTION -->
+        <div class="section-content" id="section-leave">
+          <div class="card" style="max-width:600px">
+            <div class="card-header"><h3>Apply for Leave</h3></div>
+            <div class="card-body">
+              <div class="form-group">
+                <label class="form-label">Leave Type *</label>
+                <select class="form-select" id="leaveType">
+                  <option value="full_day">Full Day Leave</option>
+                  <option value="half_day">Half Day Leave</option>
+                  <option value="sick_leave">Sick Leave</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">From Date *</label>
+                  <input type="date" class="form-input" id="leaveFrom">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">To Date *</label>
+                  <input type="date" class="form-input" id="leaveTo">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Reason</label>
+                <textarea class="form-textarea" id="leaveReason" placeholder="Reason for leave..."></textarea>
+              </div>
+              <button class="btn btn-primary" onclick="submitLeaveRequest()">Submit Leave Request</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- WFH SECTION -->
+        <div class="section-content" id="section-wfh">
+          <div class="card" style="max-width:600px">
+            <div class="card-header"><h3>Request Work From Home</h3></div>
+            <div class="card-body">
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">From Date *</label>
+                  <input type="date" class="form-input" id="wfhFrom">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">To Date *</label>
+                  <input type="date" class="form-input" id="wfhTo">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Reason *</label>
+                <textarea class="form-textarea" id="wfhReason" placeholder="Reason for working from home..."></textarea>
+              </div>
+              <button class="btn btn-primary" onclick="submitWfhRequest()">Submit WFH Request</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MY REQUESTS SECTION -->
+        <div class="section-content" id="section-requests">
+          <div class="card mb-2">
+            <div class="card-header"><h3>My Leave Requests</h3></div>
+            <div class="card-body">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Type</th><th>From</th><th>To</th><th>Reason</th><th>Status</th></tr>
+                </thead>
+                <tbody id="myLeaveTableBody">
+                  <tr><td colspan="5" class="table-empty">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>My WFH Requests</h3></div>
+            <div class="card-body">
+              <table class="data-table">
+                <thead>
+                  <tr><th>From</th><th>To</th><th>Reason</th><th>Status</th></tr>
+                </thead>
+                <tbody id="myWfhTableBody">
+                  <tr><td colspan="4" class="table-empty">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
   </div>
 
-  <!-- Scripts -->
-  <script src="/js/common.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/auth.js"></script>
-  <script src="/js/dashboard.js"></script>
-  <script>
-    console.log("[Dashboard] Page loaded");
-
-    // Require authentication
-    requireAuth();
-
-    // Get current user
-    const user = getCurrentUser();
-    console.log("[Dashboard] Current user:", user);
-
-    // Display user info
-    document.getElementById("userNameDisplay").textContent = `Name: ${user.employeeName || user.username}`;
-    document.getElementById("userRoleDisplay").textContent = `Role: ${user.role}`;
-
-    // Handle logout
-    function handleLogout() {
-      if (confirm("Are you sure you want to logout?")) {
-        logout();
-      }
-    }
-
-    // Load dashboard
-    async function loadDashboard() {
-      const container = document.getElementById("dashboardContent");
-      
-      try {
-        container.innerHTML = '<div class="loading">Loading dashboard...</div>';
-        
-        // Check auth status
-        const authResult = await checkAuth();
-        
-        if (!authResult) {
-          showAlert("Your session has expired. Please login again.", "error");
-          setTimeout(() => {
-            window.location.href = "/login.html";
-          }, 2000);
-          return;
-        }
-
-        // Build dashboard content
-        let html = '<div class="section">';
-        html += '<h3>Welcome to Your Dashboard</h3>';
-        html += '<p>Logged in as: <strong>' + user.username + '</strong></p>';
-        html += '<p>Role: <strong>' + user.role + '</strong></p>';
-        
-        if (user.employeeName) {
-          html += '<p>Name: <strong>' + user.employeeName + '</strong></p>';
-        }
-        
-        html += '<p>User ID: <strong>' + user.userId + '</strong></p>';
-        html += '</div>';
-        
-        // Add quick actions
-        html += '<div class="section">';
-        html += '<h3>Quick Actions</h3>';
-        html += '<div class="buttons">';
-        html += '<button class="btn" onclick="testCheckIn()">Test Check-In API</button>';
-        html += '<button class="btn" onclick="testGetEmployees()">Test Get Employees API</button>';
-        html += '</div>';
-        html += '</div>';
-        
-        container.innerHTML = html;
-        
-      } catch (error) {
-        console.error("[Dashboard] Error loading:", error);
-        showAlert("Error loading dashboard: " + error.message, "error");
-      }
-    }
-
-    // Test APIs
-    async function testCheckIn() {
-      console.log("[Test] Testing check-in API");
-      showAlert("Testing check-in API...", "info");
-      
-      const result = await checkIn(40.7128, -74.0060);
-      console.log("[Test] Check-in result:", result);
-      
-      if (result.success) {
-        showAlert("Check-in successful!", "success");
-      } else {
-        showAlert("Check-in failed: " + (result.error || "Unknown error"), "error");
-      }
-    }
-
-    async function testGetEmployees() {
-      console.log("[Test] Testing get employees API");
-      showAlert("Testing get employees API...", "info");
-      
-      const result = await getEmployees();
-      console.log("[Test] Employees result:", result);
-      
-      if (result.success) {
-        showAlert("Got employees: " + (result.data.data?.length || 0) + " employees", "success");
-      } else {
-        showAlert("Get employees failed: " + (result.error || "Unknown error"), "error");
-      }
-    }
-
-    // Display alert
-    function showAlert(message, type = "error") {
-      const container = document.getElementById("alertContainer");
-      const alertDiv = document.createElement("div");
-      alertDiv.className = `alert alert-${type}`;
-      alertDiv.textContent = message;
-      
-      container.appendChild(alertDiv);
-      
-      setTimeout(() => {
-        alertDiv.remove();
-      }, 5000);
-    }
-
-    // Initial load
-    loadDashboard();
-  </script>
+  <script src="/js/common.js"></script>
+  <script src="/js/employee-app.js"></script>
 </body>
 </html>

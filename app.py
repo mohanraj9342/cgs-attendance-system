@@ -1615,6 +1615,26 @@ def submit_remote_request():
 
 # ====================== EMPLOYEE ROUTES ======================
 
+@app.route('/api/employee/attendance')
+@login_required
+def get_employee_attendance_api():
+    user_id = request.args.get('user_id') or session.get('user_id')
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT * FROM attendance
+            WHERE user_id = %s
+            ORDER BY date DESC
+            LIMIT 60
+        """, (user_id,))
+        records = cursor.fetchall()
+        conn.close()
+        return jsonify(records)
+    except Exception as e:
+        print(f"Employee attendance API error: {e}")
+        return jsonify([])
+
 @app.route('/dashboard')
 @employee_required
 def dashboard():

@@ -4,311 +4,447 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Dashboard - CGS Attendance</title>
-  <link rel="stylesheet" href="/styles.css">
-  <style>
-    .dashboard-container {
-      max-width: 1400px;
-      margin: 0 auto;
-      padding: 20px;
-    }
-    
-    .user-info {
-      background: #f5f5f5;
-      padding: 15px;
-      border-radius: 4px;
-      margin-bottom: 20px;
-    }
-    
-    .buttons {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 20px;
-    }
-    
-    .btn {
-      padding: 10px 20px;
-      background: #28a745;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 14px;
-    }
-    
-    .btn:hover {
-      background: #218838;
-    }
-    
-    .btn-logout {
-      background: #dc3545;
-    }
-    
-    .btn-logout:hover {
-      background: #c82333;
-    }
-    
-    .section {
-      background: white;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      padding: 20px;
-      margin-bottom: 20px;
-    }
-    
-    .section h3 {
-      margin-top: 0;
-    }
-    
-    .alert {
-      padding: 15px;
-      margin-bottom: 15px;
-      border-radius: 4px;
-    }
-    
-    .alert-error {
-      background: #f8d7da;
-      color: #721c24;
-      border: 1px solid #f5c6cb;
-    }
-    
-    .alert-success {
-      background: #d4edda;
-      color: #155724;
-      border: 1px solid #c3e6cb;
-    }
-    
-    .alert-info {
-      background: #d1ecf1;
-      color: #0c5460;
-      border: 1px solid #bee5eb;
-    }
-    
-    .loading {
-      text-align: center;
-      padding: 20px;
-      color: #666;
-    }
-    
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 15px;
-    }
-    
-    th, td {
-      padding: 12px;
-      text-align: left;
-      border-bottom: 1px solid #ddd;
-    }
-    
-    th {
-      background: #f5f5f5;
-      font-weight: bold;
-    }
-    
-    tr:hover {
-      background: #f9f9f9;
-    }
-  </style>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 </head>
 <body>
-  <div class="dashboard-container">
-    <h1>Admin Dashboard</h1>
-    
-    <!-- User Info -->
-    <div class="user-info">
-      <p><strong>Welcome Admin!</strong></p>
-      <p id="userNameDisplay"></p>
-      <p id="userIdDisplay"></p>
+  <div class="app-layout">
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <h2>CGS Attendance</h2>
+        <span>Admin Panel</span>
+      </div>
+
+      <ul class="sidebar-nav">
+        <li class="nav-section">Main</li>
+        <li class="nav-item">
+          <button class="nav-link active" onclick="showSection('overview', this)" id="nav-overview">
+            <span class="nav-icon">&#9881;</span> Dashboard
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('employees', this)" id="nav-employees">
+            <span class="nav-icon">&#128101;</span> Employees
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('attendance', this)" id="nav-attendance">
+            <span class="nav-icon">&#128197;</span> Attendance
+            <span class="nav-badge" id="attendanceBadge" style="display:none">0</span>
+          </button>
+        </li>
+
+        <li class="nav-section">Requests</li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('leaves', this)" id="nav-leaves">
+            <span class="nav-icon">&#128221;</span> Leave Requests
+            <span class="nav-badge" id="leaveBadge" style="display:none">0</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('wfh', this)" id="nav-wfh">
+            <span class="nav-icon">&#127968;</span> WFH Requests
+            <span class="nav-badge" id="wfhBadge" style="display:none">0</span>
+          </button>
+        </li>
+
+        <li class="nav-section">Settings</li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('geofence', this)" id="nav-geofence">
+            <span class="nav-icon">&#128205;</span> Geofence
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('holidays', this)" id="nav-holidays">
+            <span class="nav-icon">&#127881;</span> Holidays
+          </button>
+        </li>
+      </ul>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-user">
+          <div class="user-avatar" id="userAvatar">A</div>
+          <div class="user-info">
+            <div class="user-name" id="sidebarUserName">Admin</div>
+            <div class="user-role">Administrator</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <header class="top-header">
+        <button class="menu-toggle" onclick="toggleSidebar()">&#9776;</button>
+        <h1 class="page-title" id="pageTitle">Dashboard</h1>
+        <div class="header-actions">
+          <button class="btn btn-outline btn-sm" onclick="handleLogout()">Logout</button>
+        </div>
+      </header>
+
+      <div class="page-content">
+        <!-- Toast Container -->
+        <div class="toast-container" id="toastContainer"></div>
+
+        <!-- ==================== OVERVIEW SECTION ==================== -->
+        <div class="section-content active" id="section-overview">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-icon purple">&#128101;</div>
+              <div>
+                <div class="stat-value" id="statTotalEmployees">-</div>
+                <div class="stat-label">Total Employees</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon green">&#9989;</div>
+              <div>
+                <div class="stat-value" id="statTodayPresent">-</div>
+                <div class="stat-label">Present Today</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon orange">&#128221;</div>
+              <div>
+                <div class="stat-value" id="statPendingRequests">-</div>
+                <div class="stat-label">Pending Requests</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon blue">&#128205;</div>
+              <div>
+                <div class="stat-value" id="statGeofenceAlerts">-</div>
+                <div class="stat-label">Geofence Alerts</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h3>Recent Attendance</h3>
+              </div>
+              <div class="card-body">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th><th>Date</th><th>Check In</th><th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="recentAttendanceBody">
+                    <tr><td colspan="4" class="table-empty">Loading...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Pending Approvals</h3>
+              </div>
+              <div class="card-body">
+                <div id="pendingApprovalsList">
+                  <div class="loading-state"><div class="spinner"></div><span>Loading...</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== EMPLOYEES SECTION ==================== -->
+        <div class="section-content" id="section-employees">
+          <div class="flex justify-between items-center mb-2">
+            <div class="search-bar">
+              <span>&#128269;</span>
+              <input type="text" id="employeeSearch" placeholder="Search employees..." oninput="filterEmployees(this.value)">
+            </div>
+            <button class="btn btn-primary" onclick="openCreateEmployeeModal()">+ Add Employee</button>
+          </div>
+
+          <div class="card">
+            <div class="card-body">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th><th>Username</th><th>Department</th><th>Role</th><th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="employeesTableBody">
+                  <tr><td colspan="5" class="table-empty">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== ATTENDANCE SECTION ==================== -->
+        <div class="section-content" id="section-attendance">
+          <div class="flex justify-between items-center mb-2">
+            <div class="form-row" style="width:auto;gap:10px">
+              <input type="date" class="form-input" id="attendanceDate" style="width:auto">
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="loadAttendanceData()">Refresh</button>
+          </div>
+
+          <div class="card mb-2">
+            <div class="card-header"><h3>Attendance Map View</h3></div>
+            <div class="card-body" style="padding:0">
+              <div class="map-container" id="attendanceMap"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>Attendance Records</h3></div>
+            <div class="card-body">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th><th>Date</th><th>Check In</th><th>Check Out</th><th>Duration</th><th>Location</th><th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="attendanceTableBody">
+                  <tr><td colspan="7" class="table-empty">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== LEAVE REQUESTS SECTION ==================== -->
+        <div class="section-content" id="section-leaves">
+          <div class="card">
+            <div class="card-header">
+              <h3>Leave Requests</h3>
+              <div class="flex gap-1">
+                <button class="btn btn-sm btn-outline" onclick="filterLeaves('all')">All</button>
+                <button class="btn btn-sm btn-warning" onclick="filterLeaves('pending')">Pending</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th><th>Type</th><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="leaveTableBody">
+                  <tr><td colspan="7" class="table-empty">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== WFH REQUESTS SECTION ==================== -->
+        <div class="section-content" id="section-wfh">
+          <div class="card">
+            <div class="card-header"><h3>Work From Home Requests</h3></div>
+            <div class="card-body">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="wfhTableBody">
+                  <tr><td colspan="6" class="table-empty">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== GEOFENCE SECTION ==================== -->
+        <div class="section-content" id="section-geofence">
+          <div class="card mb-2">
+            <div class="card-header"><h3>Geofence Configuration</h3></div>
+            <div class="card-body">
+              <p class="text-muted mb-2">Set the office location and radius. Employees must check in within this boundary.</p>
+              <div class="form-row mb-2">
+                <div class="form-group">
+                  <label class="form-label">Office Latitude</label>
+                  <input type="number" step="any" class="form-input" id="geoLat" placeholder="e.g. 13.0827">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Office Longitude</label>
+                  <input type="number" step="any" class="form-input" id="geoLon" placeholder="e.g. 80.2707">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Radius (km)</label>
+                <input type="number" step="0.1" class="form-input" id="geoRadius" placeholder="e.g. 0.5" style="max-width:200px">
+              </div>
+              <button class="btn btn-primary mt-1" onclick="saveGeofenceSettings()">Save Geofence</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>Geofence Preview</h3></div>
+            <div class="card-body" style="padding:0">
+              <div class="map-container" id="geofenceMap"></div>
+            </div>
+          </div>
+
+          <!-- Geofence Alerts -->
+          <div class="card mt-2">
+            <div class="card-header"><h3>Geofence Alerts</h3></div>
+            <div class="card-body" id="geofenceAlerts">
+              <p class="text-muted">No geofence violations today.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== HOLIDAYS SECTION ==================== -->
+        <div class="section-content" id="section-holidays">
+          <div class="flex justify-between items-center mb-2">
+            <h3>Company Holidays</h3>
+            <button class="btn btn-primary" onclick="openAddHolidayModal()">+ Add Holiday</button>
+          </div>
+          <div class="card">
+            <div class="card-body">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Holiday Name</th><th>Date</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="holidaysTableBody">
+                  <tr><td colspan="3" class="table-empty">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- end page-content -->
+    </main>
+  </div><!-- end app-layout -->
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Create Employee Modal -->
+  <div class="modal-overlay" id="createEmployeeModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Add New Employee</h3>
+        <button class="modal-close" onclick="closeModal('createEmployeeModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Full Name *</label>
+            <input type="text" class="form-input" id="newEmpName" placeholder="Employee name">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Username *</label>
+            <input type="text" class="form-input" id="newEmpUsername" placeholder="Login username">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Password *</label>
+            <input type="password" class="form-input" id="newEmpPassword" placeholder="Login password">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Department</label>
+            <input type="text" class="form-input" id="newEmpDept" placeholder="e.g. Engineering" value="General">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-input" id="newEmpEmail" placeholder="email@example.com">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Phone</label>
+            <input type="text" class="form-input" id="newEmpPhone" placeholder="Phone number">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Role</label>
+          <select class="form-select" id="newEmpRole">
+            <option value="employee">Employee</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('createEmployeeModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="createEmployee()">Create Employee</button>
+      </div>
     </div>
+  </div>
 
-    <!-- Action Buttons -->
-    <div class="buttons">
-      <button class="btn" onclick="loadDashboard()">Refresh</button>
-      <button class="btn" onclick="testEmployeesAPI()">Test Employees API</button>
-      <button class="btn" onclick="testSettingsAPI()">Test Settings API</button>
-      <button class="btn btn-logout" onclick="handleLogout()">Logout</button>
+  <!-- Add Holiday Modal -->
+  <div class="modal-overlay" id="addHolidayModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Add Holiday</h3>
+        <button class="modal-close" onclick="closeModal('addHolidayModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Holiday Name *</label>
+          <input type="text" class="form-input" id="newHolidayName" placeholder="e.g. Diwali">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Date *</label>
+          <input type="date" class="form-input" id="newHolidayDate">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('addHolidayModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="createHolidayEntry()">Add Holiday</button>
+      </div>
     </div>
+  </div>
 
-    <!-- Alerts -->
-    <div id="alertContainer"></div>
-
-    <!-- Dashboard Content -->
-    <div id="dashboardContent">
-      <div class="loading">Loading admin dashboard...</div>
+  <!-- Edit Employee Modal -->
+  <div class="modal-overlay" id="editEmployeeModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Edit Employee</h3>
+        <button class="modal-close" onclick="closeModal('editEmployeeModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editEmpId">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Full Name</label>
+            <input type="text" class="form-input" id="editEmpName">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Department</label>
+            <input type="text" class="form-input" id="editEmpDept">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-input" id="editEmpEmail">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Phone</label>
+            <input type="text" class="form-input" id="editEmpPhone">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">New Password (leave blank to keep current)</label>
+          <input type="password" class="form-input" id="editEmpPassword" placeholder="Leave blank to keep current">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('editEmployeeModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="updateEmployee()">Save Changes</button>
+      </div>
     </div>
   </div>
 
   <!-- Scripts -->
-  <script src="/js/common.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/auth.js"></script>
-  <script src="/js/admin.js"></script>
-  <script>
-    console.log("[AdminDashboard] Page loaded");
-
-    // Require admin authentication
-    requireAuth();
-    requireAdmin();
-
-    // Get current user
-    const user = getCurrentUser();
-    console.log("[AdminDashboard] Current admin user:", user);
-
-    // Display user info
-    document.getElementById("userNameDisplay").textContent = `Admin: ${user.username}`;
-    document.getElementById("userIdDisplay").textContent = `ID: ${user.userId}`;
-
-    // Handle logout
-    function handleLogout() {
-      if (confirm("Are you sure you want to logout?")) {
-        logout();
-      }
-    }
-
-    // Load admin dashboard
-    async function loadDashboard() {
-      const container = document.getElementById("dashboardContent");
-      
-      try {
-        container.innerHTML = '<div class="loading">Loading admin dashboard...</div>';
-        
-        // Check auth status
-        const authResult = await checkAuth();
-        
-        if (!authResult) {
-          showAlert("Your session has expired. Please login again.", "error");
-          setTimeout(() => {
-            window.location.href = "/login.html";
-          }, 2000);
-          return;
-        }
-
-        // Build dashboard content
-        let html = '<div class="section">';
-        html += '<h3>Admin Dashboard</h3>';
-        html += '<p>Logged in as: <strong>' + user.username + '</strong></p>';
-        html += '<p>Role: <strong>Admin</strong></p>';
-        html += '</div>';
-        
-        // Quick links
-        html += '<div class="section">';
-        html += '<h3>Quick Links</h3>';
-        html += '<div class="buttons">';
-        html += '<button class="btn" onclick="loadEmployees()">View Employees</button>';
-        html += '<button class="btn" onclick="loadAttendance()">View Attendance</button>';
-        html += '<button class="btn" onclick="loadSettings()">Settings</button>';
-        html += '</div>';
-        html += '</div>';
-        
-        container.innerHTML = html;
-        
-      } catch (error) {
-        console.error("[AdminDashboard] Error loading:", error);
-        showAlert("Error loading dashboard: " + error.message, "error");
-      }
-    }
-
-    // Load employees
-    async function loadEmployees() {
-      console.log("[AdminDashboard] Loading employees...");
-      const result = await getEmployees();
-      
-      if (result.success && result.data) {
-        const employees = result.data.data || [];
-        console.log("[AdminDashboard] Got " + employees.length + " employees");
-        
-        let html = '<div class="section"><h3>Employees (' + employees.length + ')</h3>';
-        html += '<table>';
-        html += '<tr><th>ID</th><th>Name</th><th>Username</th><th>Role</th></tr>';
-        
-        employees.forEach(emp => {
-          html += '<tr>';
-          html += '<td>' + emp.user_id + '</td>';
-          html += '<td>' + emp.employee_name + '</td>';
-          html += '<td>' + emp.username + '</td>';
-          html += '<td>' + emp.role + '</td>';
-          html += '</tr>';
-        });
-        
-        html += '</table></div>';
-        document.getElementById("dashboardContent").innerHTML = html;
-        
-        showAlert("Loaded " + employees.length + " employees", "success");
-      } else {
-        showAlert("Failed to load employees: " + (result.error || "Unknown error"), "error");
-      }
-    }
-
-    // Load attendance
-    async function loadAttendance() {
-      console.log("[AdminDashboard] Loading attendance...");
-      const result = await getAttendance();
-      
-      if (result.success && result.data) {
-        console.log("[AdminDashboard] Got attendance data");
-        showAlert("Attendance data loaded. Check console.", "success");
-        console.log(result.data);
-      } else {
-        showAlert("Failed to load attendance: " + (result.error || "Unknown error"), "error");
-      }
-    }
-
-    // Load settings
-    async function loadSettings() {
-      console.log("[AdminDashboard] Loading settings...");
-      const result = await getSettings();
-      
-      if (result.success && result.data) {
-        const settings = result.data.data || [];
-        console.log("[AdminDashboard] Got " + settings.length + " settings");
-        showAlert("Settings loaded. Check console.", "success");
-        console.log(settings);
-      } else {
-        showAlert("Failed to load settings: " + (result.error || "Unknown error"), "error");
-      }
-    }
-
-    // Test APIs
-    async function testEmployeesAPI() {
-      console.log("[Test] Testing employees API");
-      showAlert("Testing employees API...", "info");
-      const result = await getEmployees();
-      if (result.success) {
-        showAlert("Employees API OK! " + (result.data?.data?.length || 0) + " employees", "success");
-      } else {
-        showAlert("Employees API failed: " + result.error, "error");
-      }
-    }
-
-    async function testSettingsAPI() {
-      console.log("[Test] Testing settings API");
-      showAlert("Testing settings API...", "info");
-      const result = await getSettings();
-      if (result.success) {
-        showAlert("Settings API OK!", "success");
-      } else {
-        showAlert("Settings API failed: " + result.error, "error");
-      }
-    }
-
-    // Display alert
-    function showAlert(message, type = "error") {
-      const container = document.getElementById("alertContainer");
-      const alertDiv = document.createElement("div");
-      alertDiv.className = `alert alert-${type}`;
-      alertDiv.textContent = message;
-      
-      container.appendChild(alertDiv);
-      
-      setTimeout(() => {
-        alertDiv.remove();
-      }, 5000);
-    }
-
-    // Initial load
-    loadDashboard();
-  </script>
+  <script src="/js/common.js"></script>
+  <script src="/js/admin-app.js"></script>
 </body>
 </html>

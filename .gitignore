@@ -88,3 +88,8 @@ npm-debug.log*
 # ========================
 frontend/.vercel/
 .vercel/
+
+# ========================
+# Database Schema Files
+# ========================
+*.sql

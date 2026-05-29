@@ -1,0 +1,537 @@
+/* Admin Dashboard Application Logic */
+
+let attendanceMap = null;
+let geofenceMap = null;
+let geofenceCircle = null;
+let allEmployees = [];
+
+// -- Init --
+document.addEventListener('DOMContentLoaded', () => {
+  requireAuth();
+  requireAdmin();
+  const user = getCurrentUser();
+  document.getElementById('sidebarUserName').textContent = user.employeeName || user.username;
+  document.getElementById('userAvatar').textContent = (user.employeeName || 'A')[0].toUpperCase();
+  document.getElementById('attendanceDate').valueAsDate = new Date();
+  loadOverview();
+});
+
+// -- Section Navigation --
+function showSection(section, btn) {
+  document.querySelectorAll('.section-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.sidebar-nav .nav-link').forEach(el => el.classList.remove('active'));
+  document.getElementById('section-' + section).classList.add('active');
+  if (btn) btn.classList.add('active');
+
+  const titles = {overview:'Dashboard',employees:'Employees',attendance:'Attendance',leaves:'Leave Requests',wfh:'WFH Requests',geofence:'Geofence Settings',holidays:'Holidays'};
+  document.getElementById('pageTitle').textContent = titles[section] || 'Dashboard';
+
+  if (section === 'employees') loadEmployeesList();
+  if (section === 'attendance') { loadAttendanceData(); initAttendanceMap(); }
+  if (section === 'leaves') loadLeaveData();
+  if (section === 'wfh') loadWfhData();
+  if (section === 'geofence') { loadGeofenceSettings(); initGeofenceMap(); }
+  if (section === 'holidays') loadHolidayData();
+}
+
+// -- Toast --
+function toast(msg, type) {
+  const c = document.getElementById('toastContainer');
+  const d = document.createElement('div');
+  d.className = 'toast toast-' + (type || 'info');
+  d.textContent = msg;
+  c.appendChild(d);
+  setTimeout(() => d.remove(), 4000);
+}
+
+// -- Modal helpers --
+function openModal(id) { document.getElementById(id).classList.add('active'); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+function openCreateEmployeeModal() { openModal('createEmployeeModal'); }
+function openAddHolidayModal() { openModal('addHolidayModal'); }
+
+// -- Toggle sidebar on mobile --
+function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+
+// -- Logout --
+function handleLogout() { if (confirm('Are you sure you want to logout?')) logout(); }
+
+// ==================== OVERVIEW ====================
+async function loadOverview() {
+  try {
+    const empRes = await apiCall('/api/admin/employees');
+    if (empRes && empRes.success && empRes.data) {
+      const employees = empRes.data.data || empRes.data || [];
+      allEmployees = employees;
+      document.getElementById('statTotalEmployees').textContent = employees.length;
+    }
+
+    const attRes = await apiCall('/api/admin/attendance');
+    if (attRes && attRes.success && attRes.data) {
+      const records = attRes.data.data || attRes.data || [];
+      const today = new Date().toISOString().split('T')[0];
+      const todayRecords = records.filter(r => r.date === today);
+      document.getElementById('statTodayPresent').textContent = todayRecords.length;
+
+      // Recent attendance table
+      const recent = records.slice(0, 5);
+      const tbody = document.getElementById('recentAttendanceBody');
+      if (recent.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="table-empty">No records yet</td></tr>';
+      } else {
+        tbody.innerHTML = recent.map(r => `<tr>
+          <td>${r.employee_name || 'Unknown'}</td>
+          <td>${r.date || ''}</td>
+          <td>${r.check_in_time || '--'}</td>
+          <td><span class="badge badge-${r.status === 'present' ? 'success' : 'pending'}">${r.status || 'pending'}</span></td>
+        </tr>`).join('');
+      }
+
+      // Geofence alerts
+      const alerts = records.filter(r => r.geofence_status === 'violation' && r.date === today);
+      document.getElementById('statGeofenceAlerts').textContent = alerts.length;
+    }
+
+    // Pending requests count
+    let pendingCount = 0;
+    const leaveRes = await apiCall('/api/admin/leave-requests');
+    if (leaveRes && leaveRes.success) {
+      const leaves = leaveRes.data.data || leaveRes.data || [];
+      const pendingLeaves = leaves.filter(l => l.status === 'pending');
+      pendingCount += pendingLeaves.length;
+      if (pendingLeaves.length > 0) {
+        document.getElementById('leaveBadge').style.display = '';
+        document.getElementById('leaveBadge').textContent = pendingLeaves.length;
+      }
+    }
+
+    const wfhRes = await apiCall('/api/admin/remote-requests');
+    if (wfhRes && wfhRes.success) {
+      const wfhs = wfhRes.data.data || wfhRes.data || [];
+      const pendingWfh = wfhs.filter(w => w.status === 'pending');
+      pendingCount += pendingWfh.length;
+      if (pendingWfh.length > 0) {
+        document.getElementById('wfhBadge').style.display = '';
+        document.getElementById('wfhBadge').textContent = pendingWfh.length;
+      }
+    }
+
+    document.getElementById('statPendingRequests').textContent = pendingCount;
+
+    // Pending approvals list
+    const approvalDiv = document.getElementById('pendingApprovalsList');
+    if (pendingCount === 0) {
+      approvalDiv.innerHTML = '<p class="text-muted text-center" style="padding:20px">No pending approvals</p>';
+    } else {
+      approvalDiv.innerHTML = '<p class="text-muted" style="font-size:0.85rem">Click Leave Requests or WFH Requests in the sidebar to review.</p>';
+    }
+  } catch (err) {
+    console.error('Overview load error:', err);
+  }
+}
+
+// ==================== EMPLOYEES ====================
+async function loadEmployeesList() {
+  const tbody = document.getElementById('employeesTableBody');
+  tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Loading...</td></tr>';
+  try {
+    const res = await apiCall('/api/admin/employees');
+    if (res && res.success) {
+      const employees = res.data.data || res.data || [];
+      allEmployees = employees;
+      renderEmployees(employees);
+    }
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Failed to load</td></tr>';
+  }
+}
+
+function renderEmployees(list) {
+  const tbody = document.getElementById('employeesTableBody');
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="table-empty">No employees found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(emp => `<tr>
+    <td><strong>${emp.employee_name || emp.username}</strong></td>
+    <td>${emp.username}</td>
+    <td>${emp.department || 'General'}</td>
+    <td><span class="badge badge-${emp.role === 'admin' ? 'admin' : 'employee'}">${emp.role}</span></td>
+    <td>
+      <div class="btn-group">
+        <button class="btn btn-sm btn-outline" onclick="openEditEmployee(${emp.user_id})">Edit</button>
+        <button class="btn btn-sm btn-danger" onclick="removeEmployee(${emp.user_id}, '${emp.employee_name}')">Delete</button>
+      </div>
+    </td>
+  </tr>`).join('');
+}
+
+function filterEmployees(query) {
+  const q = query.toLowerCase();
+  const filtered = allEmployees.filter(e =>
+    (e.employee_name || '').toLowerCase().includes(q) ||
+    (e.username || '').toLowerCase().includes(q) ||
+    (e.department || '').toLowerCase().includes(q)
+  );
+  renderEmployees(filtered);
+}
+
+async function createEmployee() {
+  const name = document.getElementById('newEmpName').value.trim();
+  const username = document.getElementById('newEmpUsername').value.trim();
+  const password = document.getElementById('newEmpPassword').value;
+  const dept = document.getElementById('newEmpDept').value.trim() || 'General';
+  const email = document.getElementById('newEmpEmail').value.trim();
+  const phone = document.getElementById('newEmpPhone').value.trim();
+  const role = document.getElementById('newEmpRole').value;
+
+  if (!name || !username || !password) { toast('Please fill all required fields', 'error'); return; }
+
+  const res = await apiCall('/api/admin/employees', {
+    method: 'POST',
+    body: JSON.stringify({ employee_name: name, username, password, department: dept, email, phone, role })
+  });
+
+  if (res && res.success) {
+    toast('Employee created successfully', 'success');
+    closeModal('createEmployeeModal');
+    document.getElementById('newEmpName').value = '';
+    document.getElementById('newEmpUsername').value = '';
+    document.getElementById('newEmpPassword').value = '';
+    loadEmployeesList();
+    loadOverview();
+  } else {
+    toast((res && res.data && res.data.message) || 'Failed to create employee', 'error');
+  }
+}
+
+async function openEditEmployee(userId) {
+  const res = await apiCall('/api/admin/employees/' + userId);
+  if (res && res.success) {
+    const emp = res.data.data || res.data;
+    document.getElementById('editEmpId').value = userId;
+    document.getElementById('editEmpName').value = emp.employee_name || '';
+    document.getElementById('editEmpDept').value = emp.department || 'General';
+    document.getElementById('editEmpEmail').value = emp.email || '';
+    document.getElementById('editEmpPhone').value = emp.phone || '';
+    document.getElementById('editEmpPassword').value = '';
+    openModal('editEmployeeModal');
+  }
+}
+
+async function updateEmployee() {
+  const userId = document.getElementById('editEmpId').value;
+  const data = {
+    employee_name: document.getElementById('editEmpName').value.trim(),
+    department: document.getElementById('editEmpDept').value.trim(),
+    email: document.getElementById('editEmpEmail').value.trim(),
+    phone: document.getElementById('editEmpPhone').value.trim()
+  };
+  const pw = document.getElementById('editEmpPassword').value;
+  if (pw) data.password = pw;
+
+  const res = await apiCall('/api/admin/employees/' + userId, { method: 'PUT', body: JSON.stringify(data) });
+  if (res && res.success) {
+    toast('Employee updated', 'success');
+    closeModal('editEmployeeModal');
+    loadEmployeesList();
+  } else {
+    toast('Failed to update employee', 'error');
+  }
+}
+
+async function removeEmployee(userId, name) {
+  if (!confirm('Are you sure you want to delete ' + name + '?')) return;
+  const res = await apiCall('/api/admin/employees/' + userId, { method: 'DELETE' });
+  if (res && res.success) {
+    toast('Employee deleted', 'success');
+    loadEmployeesList();
+    loadOverview();
+  } else {
+    toast('Failed to delete employee', 'error');
+  }
+}
+
+// ==================== ATTENDANCE ====================
+function initAttendanceMap() {
+  if (attendanceMap) return;
+  setTimeout(() => {
+    attendanceMap = L.map('attendanceMap').setView([13.0827, 80.2707], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(attendanceMap);
+  }, 100);
+}
+
+async function loadAttendanceData() {
+  const tbody = document.getElementById('attendanceTableBody');
+  tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Loading...</td></tr>';
+  try {
+    const res = await apiCall('/api/admin/attendance');
+    if (res && res.success) {
+      const records = res.data.data || res.data || [];
+      const dateFilter = document.getElementById('attendanceDate').value;
+      const filtered = dateFilter ? records.filter(r => r.date === dateFilter) : records;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No records found</td></tr>';
+      } else {
+        tbody.innerHTML = filtered.map(r => `<tr>
+          <td>${r.employee_name || 'Unknown'}</td>
+          <td>${r.date || ''}</td>
+          <td>${r.check_in_time || '--'}</td>
+          <td>${r.check_out_time || '--'}</td>
+          <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
+          <td style="font-size:0.8rem">${r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--')}</td>
+          <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : 'success'}">${r.geofence_status === 'violation' ? 'Outside' : 'Valid'}</span></td>
+        </tr>`).join('');
+      }
+
+      // Plot on map
+      if (attendanceMap) {
+        attendanceMap.eachLayer(l => { if (l instanceof L.Marker) attendanceMap.removeLayer(l); });
+        filtered.forEach(r => {
+          if (r.check_in_latitude && r.check_in_longitude) {
+            const color = r.geofence_status === 'violation' ? 'red' : 'green';
+            const icon = L.divIcon({ className: '', html: `<div style="width:12px;height:12px;background:${color};border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></div>` });
+            L.marker([r.check_in_latitude, r.check_in_longitude], { icon })
+              .bindPopup(`<strong>${r.employee_name}</strong><br>${r.date}<br>${r.check_in_time || ''}`)
+              .addTo(attendanceMap);
+          }
+        });
+        if (filtered.length > 0 && filtered[0].check_in_latitude) {
+          attendanceMap.setView([filtered[0].check_in_latitude, filtered[0].check_in_longitude], 13);
+        }
+      }
+    }
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load</td></tr>';
+  }
+}
+
+// ==================== LEAVE REQUESTS ====================
+let allLeaves = [];
+async function loadLeaveData() {
+  const tbody = document.getElementById('leaveTableBody');
+  tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Loading...</td></tr>';
+  try {
+    const res = await apiCall('/api/admin/leave-requests');
+    if (res && res.success) {
+      allLeaves = res.data.data || res.data || [];
+      renderLeaves(allLeaves);
+    }
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load</td></tr>';
+  }
+}
+
+function renderLeaves(list) {
+  const tbody = document.getElementById('leaveTableBody');
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No leave requests</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(l => `<tr>
+    <td>${l.employee_name || 'Unknown'}</td>
+    <td><span class="badge badge-info">${l.leave_type || 'Leave'}</span></td>
+    <td>${l.start_date || ''}</td>
+    <td>${l.end_date || ''}</td>
+    <td style="max-width:200px;font-size:0.85rem">${l.reason || '--'}</td>
+    <td><span class="badge badge-${l.status}">${l.status}</span></td>
+    <td>${l.status === 'pending' ? `
+      <div class="btn-group">
+        <button class="btn btn-sm btn-success" onclick="reviewLeave(${l.leave_request_id || l.leave_id}, 'approved')">Approve</button>
+        <button class="btn btn-sm btn-danger" onclick="reviewLeave(${l.leave_request_id || l.leave_id}, 'rejected')">Reject</button>
+      </div>` : '--'}
+    </td>
+  </tr>`).join('');
+}
+
+function filterLeaves(status) {
+  if (status === 'all') renderLeaves(allLeaves);
+  else renderLeaves(allLeaves.filter(l => l.status === status));
+}
+
+async function reviewLeave(id, decision) {
+  const res = await apiCall('/api/admin/leave-requests/' + id, {
+    method: 'POST', body: JSON.stringify({ decision })
+  });
+  if (res && res.success) {
+    toast('Leave ' + decision, 'success');
+    loadLeaveData();
+    loadOverview();
+  } else {
+    toast('Failed to update leave request', 'error');
+  }
+}
+
+// ==================== WFH REQUESTS ====================
+async function loadWfhData() {
+  const tbody = document.getElementById('wfhTableBody');
+  tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Loading...</td></tr>';
+  try {
+    const res = await apiCall('/api/admin/remote-requests');
+    if (res && res.success) {
+      const list = res.data.data || res.data || [];
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="table-empty">No WFH requests</td></tr>';
+      } else {
+        tbody.innerHTML = list.map(w => `<tr>
+          <td>${w.employee_name || 'Unknown'}</td>
+          <td>${w.start_date || ''}</td>
+          <td>${w.end_date || ''}</td>
+          <td style="max-width:200px;font-size:0.85rem">${w.reason || '--'}</td>
+          <td><span class="badge badge-${w.status}">${w.status}</span></td>
+          <td>${w.status === 'pending' ? `
+            <div class="btn-group">
+              <button class="btn btn-sm btn-success" onclick="reviewWfh(${w.request_id}, 'approved')">Approve</button>
+              <button class="btn btn-sm btn-danger" onclick="reviewWfh(${w.request_id}, 'rejected')">Reject</button>
+            </div>` : '--'}
+          </td>
+        </tr>`).join('');
+      }
+    }
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Failed to load</td></tr>';
+  }
+}
+
+async function reviewWfh(id, action) {
+  const res = await apiCall('/api/admin/remote-requests/' + id, {
+    method: 'POST', body: JSON.stringify({ action })
+  });
+  if (res && res.success) {
+    toast('WFH request ' + action, 'success');
+    loadWfhData();
+    loadOverview();
+  } else {
+    toast('Failed to update WFH request', 'error');
+  }
+}
+
+// ==================== GEOFENCE ====================
+function initGeofenceMap() {
+  if (geofenceMap) return;
+  setTimeout(() => {
+    geofenceMap = L.map('geofenceMap').setView([13.0827, 80.2707], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(geofenceMap);
+    geofenceMap.on('click', function(e) {
+      document.getElementById('geoLat').value = e.latlng.lat.toFixed(6);
+      document.getElementById('geoLon').value = e.latlng.lng.toFixed(6);
+      updateGeofencePreview();
+    });
+  }, 100);
+}
+
+function updateGeofencePreview() {
+  const lat = parseFloat(document.getElementById('geoLat').value);
+  const lon = parseFloat(document.getElementById('geoLon').value);
+  const radius = parseFloat(document.getElementById('geoRadius').value) || 0.5;
+  if (!lat || !lon || !geofenceMap) return;
+
+  if (geofenceCircle) geofenceMap.removeLayer(geofenceCircle);
+  geofenceCircle = L.circle([lat, lon], {
+    radius: radius * 1000,
+    color: '#6c5ce7',
+    fillColor: '#6c5ce7',
+    fillOpacity: 0.15,
+    weight: 2
+  }).addTo(geofenceMap);
+  geofenceMap.setView([lat, lon], 15);
+}
+
+async function loadGeofenceSettings() {
+  try {
+    const res = await apiCall('/api/admin/settings');
+    if (res && res.success) {
+      const settings = res.data.data || res.data || [];
+      const findSetting = (key) => {
+        if (Array.isArray(settings)) {
+          const s = settings.find(s => s.setting_key === key);
+          return s ? s.setting_value : null;
+        }
+        return settings[key] || null;
+      };
+      const lat = findSetting('office_latitude');
+      const lon = findSetting('office_longitude');
+      const rad = findSetting('geofence_radius_km');
+      if (lat) document.getElementById('geoLat').value = lat;
+      if (lon) document.getElementById('geoLon').value = lon;
+      if (rad) document.getElementById('geoRadius').value = rad;
+      if (lat && lon) setTimeout(updateGeofencePreview, 200);
+    }
+  } catch (err) { /* ignore */ }
+}
+
+async function saveGeofenceSettings() {
+  const lat = document.getElementById('geoLat').value;
+  const lon = document.getElementById('geoLon').value;
+  const radius = document.getElementById('geoRadius').value;
+  if (!lat || !lon || !radius) { toast('Please fill all geofence fields', 'error'); return; }
+
+  const res = await apiCall('/api/admin/settings', {
+    method: 'PUT',
+    body: JSON.stringify({
+      office_latitude: lat,
+      office_longitude: lon,
+      geofence_radius_km: radius
+    })
+  });
+  if (res && res.success) {
+    toast('Geofence settings saved', 'success');
+    updateGeofencePreview();
+  } else {
+    toast('Failed to save geofence settings', 'error');
+  }
+}
+
+// ==================== HOLIDAYS ====================
+async function loadHolidayData() {
+  const tbody = document.getElementById('holidaysTableBody');
+  tbody.innerHTML = '<tr><td colspan="3" class="table-empty">Loading...</td></tr>';
+  try {
+    const res = await apiCall('/api/admin/holidays?year=' + new Date().getFullYear());
+    if (res && res.success) {
+      const list = res.data.data || res.data || [];
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="table-empty">No holidays added</td></tr>';
+      } else {
+        tbody.innerHTML = list.map(h => `<tr>
+          <td>${h.holiday_name}</td>
+          <td>${h.holiday_date}</td>
+          <td><button class="btn btn-sm btn-danger" onclick="removeHoliday(${h.holiday_id})">Delete</button></td>
+        </tr>`).join('');
+      }
+    }
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="3" class="table-empty">Failed to load</td></tr>';
+  }
+}
+
+async function createHolidayEntry() {
+  const name = document.getElementById('newHolidayName').value.trim();
+  const date = document.getElementById('newHolidayDate').value;
+  if (!name || !date) { toast('Please fill all fields', 'error'); return; }
+
+  const res = await apiCall('/api/admin/holidays', {
+    method: 'POST', body: JSON.stringify({ holiday_name: name, holiday_date: date })
+  });
+  if (res && res.success) {
+    toast('Holiday added', 'success');
+    closeModal('addHolidayModal');
+    loadHolidayData();
+  } else {
+    toast('Failed to add holiday', 'error');
+  }
+}
+
+async function removeHoliday(id) {
+  if (!confirm('Delete this holiday?')) return;
+  const res = await apiCall('/api/admin/holidays/' + id, { method: 'DELETE' });
+  if (res && res.success) {
+    toast('Holiday deleted', 'success');
+    loadHolidayData();
+  }
+}

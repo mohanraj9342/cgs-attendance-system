@@ -1,0 +1,338 @@
+/* Employee Dashboard Application Logic */
+
+let checkInMap = null;
+let userMarker = null;
+
+// -- Init --
+document.addEventListener('DOMContentLoaded', () => {
+  requireAuth();
+  requireEmployee();
+  const user = getCurrentUser();
+  document.getElementById('sidebarUserName').textContent = user.employeeName || user.username;
+  document.getElementById('userAvatar').textContent = (user.employeeName || 'E')[0].toUpperCase();
+  loadHomeDashboard();
+});
+
+// -- Section Navigation --
+function showSection(section, btn) {
+  document.querySelectorAll('.section-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.sidebar-nav .nav-link').forEach(el => el.classList.remove('active'));
+  document.getElementById('section-' + section).classList.add('active');
+  if (btn) btn.classList.add('active');
+
+  const titles = {home:'Dashboard',mark:'Mark Attendance',history:'My Attendance',leave:'Apply Leave',wfh:'Work From Home',requests:'My Requests'};
+  document.getElementById('pageTitle').textContent = titles[section] || 'Dashboard';
+
+  if (section === 'mark') { initCheckInMap(); loadAttendanceStatus(); }
+  if (section === 'history') loadAttendanceHistory();
+  if (section === 'requests') loadMyRequests();
+}
+
+// -- Toast --
+function toast(msg, type) {
+  const c = document.getElementById('toastContainer');
+  const d = document.createElement('div');
+  d.className = 'toast toast-' + (type || 'info');
+  d.textContent = msg;
+  c.appendChild(d);
+  setTimeout(() => d.remove(), 4000);
+}
+
+function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+function handleLogout() { if (confirm('Are you sure you want to logout?')) logout(); }
+
+// ==================== HOME DASHBOARD ====================
+async function loadHomeDashboard() {
+  const user = getCurrentUser();
+  try {
+    const res = await apiCall('/api/employee/attendance?user_id=' + user.userId);
+    if (res && res.success) {
+      const records = res.data || [];
+      const today = new Date().toISOString().split('T')[0];
+      const todayRecord = records.find(r => r.date === today);
+
+      if (todayRecord) {
+        if (todayRecord.check_out_time) {
+          document.getElementById('statTodayStatus').textContent = 'Completed';
+        } else if (todayRecord.check_in_time) {
+          document.getElementById('statTodayStatus').textContent = 'Checked In';
+        }
+        if (todayRecord.duration_minutes) {
+          document.getElementById('statWorkHours').textContent = formatDuration(todayRecord.duration_minutes);
+        } else if (todayRecord.check_in_time) {
+          document.getElementById('statWorkHours').textContent = 'In progress';
+        }
+      } else {
+        document.getElementById('statTodayStatus').textContent = 'Not started';
+        document.getElementById('statWorkHours').textContent = '0h 0m';
+      }
+    }
+
+    // Count pending requests
+    let pending = 0;
+    const leaveRes = await apiCall('/api/employee/remote-requests');
+    if (leaveRes && leaveRes.success) {
+      const list = leaveRes.data.data || leaveRes.data || [];
+      pending += list.filter(l => l.status === 'pending').length;
+    }
+    document.getElementById('statPendingReqs').textContent = pending;
+  } catch (err) {
+    console.error('Dashboard load error:', err);
+  }
+}
+
+// ==================== MARK ATTENDANCE ====================
+function initCheckInMap() {
+  if (checkInMap) return;
+  setTimeout(() => {
+    checkInMap = L.map('checkInMap').setView([13.0827, 80.2707], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(checkInMap);
+
+    // Try to get user location
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(pos => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        checkInMap.setView([lat, lon], 16);
+        if (userMarker) checkInMap.removeLayer(userMarker);
+        userMarker = L.marker([lat, lon]).addTo(checkInMap).bindPopup('You are here').openPopup();
+        document.getElementById('locationDisplay').textContent = 'Location: ' + lat.toFixed(6) + ', ' + lon.toFixed(6);
+      });
+    }
+  }, 100);
+}
+
+async function loadAttendanceStatus() {
+  const user = getCurrentUser();
+  const statusDiv = document.getElementById('attendanceStatus');
+  try {
+    const res = await apiCall('/api/employee/attendance?user_id=' + user.userId);
+    if (res && res.success) {
+      const records = res.data || [];
+      const today = new Date().toISOString().split('T')[0];
+      const todayRecord = records.find(r => r.date === today);
+
+      if (todayRecord && todayRecord.check_out_time) {
+        statusDiv.innerHTML = '<p style="color:#00b894;font-weight:600">You have completed attendance for today.</p>';
+        document.getElementById('btnCheckIn').style.display = 'none';
+        document.getElementById('btnCheckOut').style.display = 'none';
+      } else if (todayRecord && todayRecord.check_in_time) {
+        statusDiv.innerHTML = '<p style="color:#0984e3;font-weight:600">Checked in at ' + todayRecord.check_in_time + '. Ready to check out.</p>';
+        document.getElementById('btnCheckIn').style.display = 'none';
+        document.getElementById('btnCheckOut').style.display = '';
+      } else {
+        statusDiv.innerHTML = '<p class="text-muted">You have not checked in today. Click the button below to check in with your current location.</p>';
+        document.getElementById('btnCheckIn').style.display = '';
+        document.getElementById('btnCheckOut').style.display = 'none';
+      }
+    }
+  } catch (err) {
+    statusDiv.innerHTML = '<p class="text-danger">Error loading status</p>';
+  }
+}
+
+async function performCheckIn() {
+  const btn = document.getElementById('btnCheckIn');
+  btn.disabled = true;
+  btn.textContent = 'Getting location...';
+
+  try {
+    const location = await getLocation();
+    btn.textContent = 'Checking in...';
+
+    const res = await apiCall('/checkin', {
+      method: 'POST',
+      body: JSON.stringify({
+        latitude: location.latitude,
+        longitude: location.longitude
+      })
+    });
+
+    if (res && res.success && res.data && res.data.success !== false) {
+      toast('Checked in successfully!', 'success');
+      loadAttendanceStatus();
+      loadHomeDashboard();
+
+      if (checkInMap) {
+        if (userMarker) checkInMap.removeLayer(userMarker);
+        userMarker = L.marker([location.latitude, location.longitude]).addTo(checkInMap)
+          .bindPopup('Checked in here').openPopup();
+        checkInMap.setView([location.latitude, location.longitude], 16);
+      }
+    } else {
+      toast((res && res.data && res.data.message) || 'Check-in failed', 'error');
+    }
+  } catch (err) {
+    toast('Error: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Check In';
+  }
+}
+
+async function performCheckOut() {
+  const btn = document.getElementById('btnCheckOut');
+  btn.disabled = true;
+  btn.textContent = 'Getting location...';
+
+  try {
+    const location = await getLocation();
+    btn.textContent = 'Checking out...';
+
+    const res = await apiCall('/checkout', {
+      method: 'POST',
+      body: JSON.stringify({
+        latitude: location.latitude,
+        longitude: location.longitude
+      })
+    });
+
+    if (res && res.success && res.data && res.data.success !== false) {
+      toast('Checked out successfully!', 'success');
+      loadAttendanceStatus();
+      loadHomeDashboard();
+    } else {
+      toast((res && res.data && res.data.message) || 'Check-out failed', 'error');
+    }
+  } catch (err) {
+    toast('Error: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Check Out';
+  }
+}
+
+// ==================== ATTENDANCE HISTORY ====================
+async function loadAttendanceHistory() {
+  const user = getCurrentUser();
+  const tbody = document.getElementById('historyTableBody');
+  tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Loading...</td></tr>';
+
+  try {
+    const res = await apiCall('/api/employee/attendance?user_id=' + user.userId);
+    if (res && res.success) {
+      const records = res.data || [];
+      if (records.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="table-empty">No attendance records</td></tr>';
+      } else {
+        tbody.innerHTML = records.map(r => `<tr>
+          <td>${r.date}</td>
+          <td>${r.check_in_time || '--'}</td>
+          <td>${r.check_out_time || '--'}</td>
+          <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
+          <td><span class="badge badge-${r.check_out_time ? 'success' : 'pending'}">${r.check_out_time ? 'Complete' : 'In Progress'}</span></td>
+        </tr>`).join('');
+      }
+    }
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Failed to load</td></tr>';
+  }
+}
+
+// ==================== LEAVE REQUEST ====================
+async function submitLeaveRequest() {
+  const leaveType = document.getElementById('leaveType').value;
+  const startDate = document.getElementById('leaveFrom').value;
+  const endDate = document.getElementById('leaveTo').value;
+  const reason = document.getElementById('leaveReason').value.trim();
+
+  if (!startDate || !endDate) { toast('Please select dates', 'error'); return; }
+
+  const res = await apiCall('/request_leave', {
+    method: 'POST',
+    body: JSON.stringify({
+      leave_type: leaveType,
+      start_date: startDate,
+      end_date: endDate,
+      reason: reason || 'Leave request'
+    })
+  });
+
+  if (res && res.success) {
+    toast('Leave request submitted!', 'success');
+    document.getElementById('leaveFrom').value = '';
+    document.getElementById('leaveTo').value = '';
+    document.getElementById('leaveReason').value = '';
+  } else {
+    toast((res && res.data && res.data.message) || 'Failed to submit leave request', 'error');
+  }
+}
+
+// ==================== WFH REQUEST ====================
+async function submitWfhRequest() {
+  const startDate = document.getElementById('wfhFrom').value;
+  const endDate = document.getElementById('wfhTo').value;
+  const reason = document.getElementById('wfhReason').value.trim();
+
+  if (!startDate || !endDate || !reason) { toast('Please fill all fields', 'error'); return; }
+
+  const res = await apiCall('/api/employee/remote-requests', {
+    method: 'POST',
+    body: JSON.stringify({
+      start_date: startDate,
+      end_date: endDate,
+      reason: reason
+    })
+  });
+
+  if (res && res.success) {
+    toast('WFH request submitted!', 'success');
+    document.getElementById('wfhFrom').value = '';
+    document.getElementById('wfhTo').value = '';
+    document.getElementById('wfhReason').value = '';
+  } else {
+    toast((res && res.data && res.data.message) || 'Failed to submit WFH request', 'error');
+  }
+}
+
+// ==================== MY REQUESTS ====================
+async function loadMyRequests() {
+  // Load leave requests
+  const leaveBody = document.getElementById('myLeaveTableBody');
+  leaveBody.innerHTML = '<tr><td colspan="5" class="table-empty">Loading...</td></tr>';
+
+  try {
+    const res = await apiCall('/myleave');
+    if (res && res.success) {
+      const leaves = res.data.data || res.data || [];
+      if (Array.isArray(leaves) && leaves.length > 0) {
+        leaveBody.innerHTML = leaves.map(l => `<tr>
+          <td><span class="badge badge-info">${l.leave_type || 'Leave'}</span></td>
+          <td>${l.start_date || ''}</td>
+          <td>${l.end_date || ''}</td>
+          <td style="font-size:0.85rem">${l.reason || '--'}</td>
+          <td><span class="badge badge-${l.status}">${l.status}</span></td>
+        </tr>`).join('');
+      } else {
+        leaveBody.innerHTML = '<tr><td colspan="5" class="table-empty">No leave requests</td></tr>';
+      }
+    }
+  } catch (err) {
+    leaveBody.innerHTML = '<tr><td colspan="5" class="table-empty">Failed to load</td></tr>';
+  }
+
+  // Load WFH requests
+  const wfhBody = document.getElementById('myWfhTableBody');
+  wfhBody.innerHTML = '<tr><td colspan="4" class="table-empty">Loading...</td></tr>';
+
+  try {
+    const res = await apiCall('/api/employee/remote-requests');
+    if (res && res.success) {
+      const wfhs = res.data.data || res.data || [];
+      if (Array.isArray(wfhs) && wfhs.length > 0) {
+        wfhBody.innerHTML = wfhs.map(w => `<tr>
+          <td>${w.start_date || ''}</td>
+          <td>${w.end_date || ''}</td>
+          <td style="font-size:0.85rem">${w.reason || '--'}</td>
+          <td><span class="badge badge-${w.status}">${w.status}</span></td>
+        </tr>`).join('');
+      } else {
+        wfhBody.innerHTML = '<tr><td colspan="4" class="table-empty">No WFH requests</td></tr>';
+      }
+    }
+  } catch (err) {
+    wfhBody.innerHTML = '<tr><td colspan="4" class="table-empty">Failed to load</td></tr>';
+  }
+}
