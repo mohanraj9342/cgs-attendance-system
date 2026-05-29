@@ -2,7 +2,7 @@
 // ⚠️ IMPORTANT: Replace YOUR-APP-NAME with your actual Render backend URL after deployment
 const API_BASE = window.location.hostname === "localhost"
     ? "http://localhost:5000"
-    : "https://YOUR-APP-NAME.onrender.com";
+    : "https://cgs-attendance-system-m6q6.onrender.com";
 
 console.log("[API] Initializing API client with base URL:", API_BASE);
 
