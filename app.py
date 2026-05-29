@@ -1358,7 +1358,7 @@ def get_remote_requests():
             SELECT r.*, u.employee_name as employee_name
             FROM remote_work_requests r
             JOIN users u ON r.user_id = u.user_id
-            ORDER BY r.start_date DESC, r.requested_at DESC
+            ORDER BY r.start_date DESC, r.created_at DESC
         """)
         remote_requests = cursor.fetchall()
         conn.close()
@@ -1370,11 +1370,9 @@ def get_remote_requests():
             'end_date': r[3],
             'reason': r[4],
             'status': r[5],
-            'review_notes': r[6],
-            'reviewed_by': r[7],
-            'reviewed_at': r[8],
-            'requested_at': r[9],
-            'employee_name': r[10]
+            'created_at': r[6],
+            'updated_at': r[7],
+            'employee_name': r[8]
         } for r in remote_requests]
         
         return jsonify({'success': True, 'data': requests_list}), 200
@@ -1558,15 +1556,9 @@ def get_employee_remote_requests():
             'user_id': r[1],
             'start_date': r[2],
             'end_date': r[3],
-            'address': r[4],
-            'lat': r[5],
-            'lon': r[6],
-            'reason': r[7],
-            'status': r[8],
-            'review_notes': r[9],
-            'reviewed_by': r[10],
-            'reviewed_at': r[11],
-            'requested_at': r[12]
+            'reason': r[4],
+            'status': r[5],
+            'created_at': r[6]
         } for r in requests_list]
         
         return jsonify({'success': True, 'data': requests_data}), 200
@@ -1587,12 +1579,9 @@ def submit_remote_request():
         
         start_date = data.get('start_date')
         end_date = data.get('end_date')
-        address = data.get('address', '').strip()
-        lat = data.get('lat')
-        lon = data.get('lon')
         reason = data.get('reason', '').strip()
         
-        if not start_date or not end_date or not address or not lat or not lon or not reason:
+        if not start_date or not end_date or not reason:
             return jsonify({'success': False, 'message': 'All fields are required'}), 400
         
         # Validate date format
@@ -1613,7 +1602,7 @@ def submit_remote_request():
         
         # Check for overlapping requests
         cursor.execute("""
-            SELECT id FROM remote_work_requests 
+            SELECT request_id FROM remote_work_requests 
             WHERE user_id = %s 
             AND (
                 (start_date <= %s AND end_date >= %s)
@@ -1626,9 +1615,9 @@ def submit_remote_request():
         
         # Insert new request
         cursor.execute("""
-            INSERT INTO remote_work_requests (user_id, start_date, end_date, address, lat, lon, reason, status, requested_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, 'Pending', CURRENT_TIMESTAMP)
-        """, (session['user_id'], start_date, end_date, address, lat, lon, reason))
+            INSERT INTO remote_work_requests (user_id, start_date, end_date, reason, status)
+            VALUES (%s, %s, %s, %s, 'pending')
+        """, (session['user_id'], start_date, end_date, reason))
         
         conn.commit()
         conn.close()
@@ -1674,7 +1663,7 @@ def get_employee_leave_requests_api():
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT leave_id, leave_type, start_date, end_date, reason, status, created_at, reviewed_by, review_date
+            SELECT leave_request_id as leave_id, leave_type, start_date, end_date, reason, status, created_at, reviewed_by, review_date
             FROM leave_requests 
             WHERE user_id=%s
             ORDER BY created_at DESC 
@@ -2119,7 +2108,7 @@ def myleave():
         balances = cursor.fetchone() or {}
         # Fetch history (latest 25)
         cursor.execute("""
-            SELECT leave_id, leave_type, start_date, end_date, reason, status, created_at, reviewed_by, review_date
+            SELECT leave_request_id as leave_id, leave_type, start_date, end_date, reason, status, created_at, reviewed_by, review_date
             FROM leave_requests WHERE user_id=%s
             ORDER BY created_at DESC LIMIT 25
         """,  (user_id,))
@@ -2304,8 +2293,8 @@ def myleave_export():
     try:
         conn = get_db_connection(); cursor = conn.cursor()
         cursor.execute("""
-            SELECT leave_id, leave_type, start_date, end_date, reason, status, request_date, reviewed_by, review_date
-            FROM leave_requests WHERE user_id=%s ORDER BY request_date DESC
+            SELECT leave_request_id as leave_id, leave_type, start_date, end_date, reason, status, created_at as request_date, reviewed_by, review_date
+            FROM leave_requests WHERE user_id=%s ORDER BY created_at DESC
         """,  (user_id,))
         rows = cursor.fetchall(); conn.close()
         output = io.StringIO(); writer = csv.writer(output)
@@ -2333,7 +2322,7 @@ def get_leave_requests():
         cursor = conn.cursor()
         
         cursor.execute("""
-            SELECT lr.leave_id, lr.user_id, u.employee_name, u.username, lr.leave_type,
+            SELECT lr.leave_request_id, lr.user_id, u.employee_name, u.username, lr.leave_type,
                    lr.start_date, lr.end_date, lr.reason, lr.status, lr.created_at as request_date
             FROM leave_requests lr
             JOIN users u ON lr.user_id = u.user_id
@@ -2397,7 +2386,7 @@ def review_leave_request(leave_id):
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        cursor.execute("SELECT * FROM leave_requests WHERE leave_id = %s", (leave_id,))
+        cursor.execute("SELECT * FROM leave_requests WHERE leave_request_id = %s", (leave_id,))
         req = cursor.fetchone()
         
         if not req:
@@ -2427,7 +2416,7 @@ def review_leave_request(leave_id):
         if decision == 'Approve':
             cursor2.execute("""
                 UPDATE leave_requests SET status='Approved', reviewed_by=%s, review_date=CURRENT_TIMESTAMP
-                WHERE leave_id=%s
+                WHERE leave_request_id=%s
             """, (admin_id, leave_id))
             
             # Update user balances (increment taken)
@@ -2446,7 +2435,7 @@ def review_leave_request(leave_id):
         else:
             cursor2.execute("""
                 UPDATE leave_requests SET status='Rejected', reviewed_by=%s, review_date=CURRENT_TIMESTAMP
-                WHERE leave_id=%s
+                WHERE leave_request_id=%s
             """, (admin_id, leave_id))
             message = f'Leave request #{leave_id} rejected.'
         
