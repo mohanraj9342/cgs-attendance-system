@@ -10,14 +10,15 @@ import math
 from dotenv import load_dotenv
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_wtf.csrf import CSRFProtect
-
+from flask_cors import CORS
 # Load environment variables
 load_dotenv()
 
 app = Flask(__name__)
 
 # ✅ Enhanced CORS for Render + Netlify production deployment
-# Note: CORS handling is now done in after_request handler for consistency
+frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
+CORS(app, supports_credentials=True, resources={r"/*": {"origins": [frontend_url, "http://localhost:3000", "http://localhost:5000", r"https://.*\.vercel\.app"]}})
 
 app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'demo-secret-key-railway')
 app.secret_key = os.getenv('SECRET_KEY', 'demo-secret-key-railway')
