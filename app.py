@@ -2,7 +2,7 @@ from flask import Flask, render_template, request, redirect, url_for, session, j
 import psycopg2
 import psycopg2.extras
 import os
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, time
 import base64
 import requests
 import json
@@ -15,6 +15,28 @@ from flask_cors import CORS
 load_dotenv()
 
 app = Flask(__name__)
+
+# ✅ Custom JSON Encoder for datetime, time, and date objects
+try:
+    from flask.json.provider import DefaultJSONProvider
+    class CustomJSONProvider(DefaultJSONProvider):
+        def default(self, obj):
+            if isinstance(obj, (datetime, date, time)):
+                return str(obj)
+            if isinstance(obj, timedelta):
+                return str(obj)
+            return super().default(obj)
+    app.json = CustomJSONProvider(app)
+except ImportError:
+    from flask.json import JSONEncoder
+    class CustomJSONEncoder(JSONEncoder):
+        def default(self, obj):
+            if isinstance(obj, (datetime, date, time)):
+                return str(obj)
+            if isinstance(obj, timedelta):
+                return str(obj)
+            return super().default(obj)
+    app.json_encoder = CustomJSONEncoder
 
 # ✅ Enhanced CORS for Render + Netlify production deployment
 frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
@@ -1635,6 +1657,27 @@ def get_employee_attendance_api():
         print(f"Employee attendance API error: {e}")
         return jsonify([])
 
+@app.route('/api/employee/leave-requests')
+@login_required
+def get_employee_leave_requests_api():
+    user_id = session.get('user_id')
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT leave_id, leave_type, start_date, end_date, reason, status, created_at, reviewed_by, review_date
+            FROM leave_requests 
+            WHERE user_id=%s
+            ORDER BY created_at DESC 
+            LIMIT 50
+        """, (user_id,))
+        records = cursor.fetchall()
+        conn.close()
+        return jsonify({'success': True, 'data': records})
+    except Exception as e:
+        print(f"Employee leave API error: {e}")
+        return jsonify({'success': False, 'message': str(e)})
+
 @app.route('/dashboard')
 @employee_required
 def dashboard():
@@ -2102,41 +2145,61 @@ def myleave():
 def request_leave():
     """Handle submission of a leave request with validation and balance checks."""
     user_id = session.get('user_id')
-    leave_type = request.form.get('leave_type')
-    start_date_str = request.form.get('start_date')
-    end_date_str = request.form.get('end_date')
-    reason = (request.form.get('reason') or '').strip()
+    
+    # Handle JSON and form data
+    is_json = request.is_json
+    data = request.json if is_json else request.form
+    
+    # Map frontend types to backend types if necessary
+    raw_type = data.get('leave_type', '')
+    leave_type_map = {
+        'full_day': 'Vacation',
+        'half_day': 'Personal Day',
+        'sick_leave': 'Sick Leave'
+    }
+    leave_type = leave_type_map.get(raw_type, raw_type)
+    
+    start_date_str = data.get('start_date')
+    end_date_str = data.get('end_date')
+    reason = (data.get('reason') or '').strip()
+
+    def error_response(msg):
+        if is_json:
+            return jsonify({'success': False, 'message': msg}), 400
+        flash(msg, 'error')
+        return redirect(url_for('myleave'))
+        
+    def success_response(msg):
+        if is_json:
+            return jsonify({'success': True, 'message': msg}), 200
+        flash(msg, 'success')
+        return redirect(url_for('myleave'))
 
     # Basic presence validation
     if not leave_type or not start_date_str or not end_date_str or not reason:
-        flash('All fields are required.','error')
-        return redirect(url_for('myleave'))
+        return error_response('All fields are required.')
+        
     try:
         start_dt = datetime.strptime(start_date_str, '%Y-%m-%d').date()
         end_dt = datetime.strptime(end_date_str, '%Y-%m-%d').date()
     except ValueError:
-        flash('Invalid date format.','error')
-        return redirect(url_for('myleave'))
+        return error_response('Invalid date format.')
 
     if end_dt < start_dt:
-        flash('End date cannot be before start date.','error')
-        return redirect(url_for('myleave'))
+        return error_response('End date cannot be before start date.')
 
     # Duration (inclusive days)
     days_requested = (end_dt - start_dt).days + 1
     if days_requested <= 0:
-        flash('Invalid date range.','error')
-        return redirect(url_for('myleave'))
+        return error_response('Invalid date range.')
 
     # Only allow current year for simplicity (optional business rule)
     if start_dt.year != end_dt.year:
-        flash('Cross-year leave not supported in this version. Submit separate requests.','error')
-        return redirect(url_for('myleave'))
+        return error_response('Cross-year leave not supported in this version. Submit separate requests.')
 
     allowed_types = {'Vacation': 'vacation', 'Sick Leave': 'sick', 'Personal Day': 'vacation'}
     if leave_type not in allowed_types:
-        flash('Invalid leave type.','error')
-        return redirect(url_for('myleave'))
+        return error_response('Invalid leave type.')
 
     try:
         conn = get_db_connection(); cursor = conn.cursor()
@@ -2147,16 +2210,19 @@ def request_leave():
         """,  (user_id,))
         balances = cursor.fetchone()
         if not balances:
-            conn.close(); flash('User not found for leave.','error'); return redirect(url_for('myleave'))
+            conn.close()
+            return error_response('User not found for leave.')
 
         if leave_type in ('Vacation','Personal Day'):
             remaining = balances['vacation_days_total'] - balances['vacation_days_taken']
             if days_requested > remaining:
-                conn.close(); flash(f'Insufficient vacation balance. You have {remaining} day(s) left.','error'); return redirect(url_for('myleave'))
+                conn.close()
+                return error_response(f'Insufficient vacation balance. You have {remaining} day(s) left.')
         elif leave_type == 'Sick Leave':
             remaining = balances['sick_days_total'] - balances['sick_days_taken']
             if days_requested > remaining:
-                conn.close(); flash(f'Insufficient sick leave balance. You have {remaining} day(s) left.','error'); return redirect(url_for('myleave'))
+                conn.close()
+                return error_response(f'Insufficient sick leave balance. You have {remaining} day(s) left.')
 
         # Overlap check: existing approved or pending requests (simple date range overlap)
         cursor.execute("""
@@ -2166,7 +2232,8 @@ def request_leave():
         """,  (user_id, start_dt, end_dt))
         overlap = cursor.fetchone()['cnt']
         if overlap:
-            conn.close(); flash('You already have a pending/approved leave overlapping these dates.','error'); return redirect(url_for('myleave'))
+            conn.close()
+            return error_response('You already have a pending/approved leave overlapping these dates.')
 
         # Insert request
         cursor2 = conn.cursor()
@@ -2175,11 +2242,12 @@ def request_leave():
             VALUES (%s, %s, %s, %s, %s)
         """, (user_id, leave_type, start_dt, end_dt, reason))
         conn.commit(); conn.close()
-        flash(f'Leave request submitted for {days_requested} day(s).','success')
-        return redirect(url_for('myleave'))
+        return success_response(f'Leave request submitted for {days_requested} day(s).')
     except Exception as e:
         print(f"Request leave error: {e}")
-        flash('Failed to submit leave request.','error')
+        if is_json:
+            return jsonify({'success': False, 'message': 'Failed to submit leave request.'}), 500
+        flash('Failed to submit leave request.', 'error')
         return redirect(url_for('myleave'))
 
 @app.route('/myleave/export')

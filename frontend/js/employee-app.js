@@ -294,7 +294,7 @@ async function loadMyRequests() {
   leaveBody.innerHTML = '<tr><td colspan="5" class="table-empty">Loading...</td></tr>';
 
   try {
-    const res = await apiCall('/myleave');
+    const res = await apiCall('/api/employee/leave-requests');
     if (res && res.success) {
       const leaves = res.data.data || res.data || [];
       if (Array.isArray(leaves) && leaves.length > 0) {

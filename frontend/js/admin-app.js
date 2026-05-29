@@ -317,7 +317,15 @@ async function loadLeaveData() {
   try {
     const res = await apiCall('/api/admin/leave-requests');
     if (res && res.success) {
-      allLeaves = res.data.data || res.data || [];
+      let data = res.data;
+      if (data && data.data) data = data.data; // unwrap one level if needed
+      if (data && data.pending_requests) {
+        allLeaves = data.pending_requests;
+      } else if (Array.isArray(data)) {
+        allLeaves = data;
+      } else {
+        allLeaves = [];
+      }
       renderLeaves(allLeaves);
     }
   } catch (err) {
