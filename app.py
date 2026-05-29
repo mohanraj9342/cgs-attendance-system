@@ -2128,18 +2128,24 @@ def myleave():
         # Compute remaining
         if balances:
             if isinstance(balances, dict):
-                vac_total = balances.get('vacation_days_total', 0) or 0
-                sick_total = balances.get('sick_days_total', 0) or 0
+                vac_total = balances.get('vacation_days_total', 20) or 20
+                if vac_total == 0: vac_total = 20
+                sick_total = balances.get('sick_days_total', 12) or 12
+                if sick_total == 0: sick_total = 12
                 vac_taken = balances.get('vacation_days_taken', 0) or 0
                 sick_taken = balances.get('sick_days_taken', 0) or 0
             else:
                 # Tuple fallback
-                vac_total = balances[0] or 0
-                sick_total = balances[1] or 0
+                vac_total = balances[0] or 20
+                if vac_total == 0: vac_total = 20
+                sick_total = balances[1] or 12
+                if sick_total == 0: sick_total = 12
                 vac_taken = balances[2] or 0
                 sick_taken = balances[3] or 0
         else:
-            vac_total = sick_total = vac_taken = sick_taken = 0
+            vac_total = 20
+            sick_total = 12
+            vac_taken = sick_taken = 0
             
         vac_remaining = vac_total - vac_taken
         sick_remaining = sick_total - sick_taken
@@ -2238,13 +2244,17 @@ def request_leave():
             return error_response('User not found for leave.')
 
         if isinstance(balances, dict):
-            vac_total = balances.get('vacation_days_total', 0) or 0
-            sick_total = balances.get('sick_days_total', 0) or 0
+            vac_total = balances.get('vacation_days_total', 20) or 20
+            if vac_total == 0: vac_total = 20
+            sick_total = balances.get('sick_days_total', 12) or 12
+            if sick_total == 0: sick_total = 12
             vac_taken = balances.get('vacation_days_taken', 0) or 0
             sick_taken = balances.get('sick_days_taken', 0) or 0
         else:
-            vac_total = balances[0] or 0
-            sick_total = balances[1] or 0
+            vac_total = balances[0] or 20
+            if vac_total == 0: vac_total = 20
+            sick_total = balances[1] or 12
+            if sick_total == 0: sick_total = 12
             vac_taken = balances[2] or 0
             sick_taken = balances[3] or 0
 
@@ -3280,15 +3290,14 @@ def init_db_leave_balances():
         conn.close()
     except Exception as e:
         print(f"[Self-Healing] Warning: Failed to run startup DB update: {e}")
+# Run self-healing check on startup (runs under Gunicorn and development server)
+init_db_leave_balances()
 
 if __name__ == '__main__':
     print("Starting CGS Attendance Management System...")
     print("Admin Panel: Login with admin credentials")
     print("Employee Portal: Login with employee credentials")
     print("Access: http://localhost:5000")
-    
-    # Run self-healing check
-    init_db_leave_balances()
     
     # Force auto-reload for development ease
     debug_mode = True 
