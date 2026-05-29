@@ -36,6 +36,10 @@ def create_tables():
             department TEXT DEFAULT 'General',
             geofence_status TEXT DEFAULT 'none',
             compoff_balance INTEGER DEFAULT 0,
+            vacation_days_total INTEGER DEFAULT 20,
+            sick_days_total INTEGER DEFAULT 12,
+            vacation_days_taken INTEGER DEFAULT 0,
+            sick_days_taken INTEGER DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
