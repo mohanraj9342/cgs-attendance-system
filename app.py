@@ -898,9 +898,22 @@ def get_attendance():
         
         cursor.execute(query, params)
         attendance_records = cursor.fetchall()
+        mapped_records = [dict(r) if isinstance(r, dict) else {
+            'attendance_id': r[0],
+            'user_id': r[1],
+            'date': str(r[2]) if r[2] else None,
+            'check_in_time': str(r[3]) if r[3] else None,
+            'check_out_time': str(r[4]) if r[4] else None,
+            'check_in_address': r[9],
+            'check_in_latitude': r[11],
+            'check_in_longitude': r[12],
+            'duration_minutes': r[17],
+            'geofence_status': r[19],
+            'employee_name': r[26]
+        } for r in attendance_records]
         
         # Calculate hours worked for each record
-        for record in attendance_records:
+        for record in mapped_records:
             try:
                 if record['check_in_time'] and record['check_out_time']:
                     checkin_str = str(record['check_in_time']).split('.')[0]
@@ -916,13 +929,14 @@ def get_attendance():
                 record['hours_worked'] = None
         
         conn.close()
+        mapped_employees = [{'user_id': e[0] if isinstance(e, tuple) else e['user_id'], 'employee_name': e[1] if isinstance(e, tuple) else e['employee_name']} for e in employees]
         
         # Return JSON for API clients
         return jsonify({
             'success': True,
             'data': {
-                'employees': employees,
-                'attendance_records': attendance_records,
+                'employees': mapped_employees,
+                'attendance_records': mapped_records,
                 'selected_employee': selected_employee,
                 'start_date': start_date,
                 'end_date': end_date
