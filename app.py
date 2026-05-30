@@ -594,7 +594,7 @@ def admin_dashboard():
         today_attendance = cursor.fetchone()['today_attendance']
 
         # Pending comp-off
-        cursor.execute("SELECT COUNT(*) AS pending_compoff FROM compoff_requests WHERE status='Pending'")
+        cursor.execute("SELECT COUNT(*) AS pending_compoff FROM compoff_requests WHERE status IN ('Pending', 'pending')")
         pending_compoff = cursor.fetchone()['pending_compoff']
         cursor.execute("""
             SELECT a.*, u.employee_name as employee_name 
@@ -1185,7 +1185,7 @@ def get_sites():
         cursor.execute("""
             SELECT s.id, s.site_name, s.site_address, s.site_lat, s.site_lon, s.site_radius, s.site_description, s.is_active,
                    COUNT(sv.id) as total_visits,
-                   SUM(CASE WHEN sv.status = 'Pending' THEN 1 ELSE 0 END) as pending_visits
+                   SUM(CASE WHEN sv.status IN ('Pending', 'pending') THEN 1 ELSE 0 END) as pending_visits
             FROM sites s
             LEFT JOIN site_visits sv ON s.id = sv.site_id
             GROUP BY s.id, s.site_name, s.site_address, s.site_lat, s.site_lon, s.site_radius, s.site_description, s.is_active
@@ -2267,7 +2267,7 @@ def request_leave():
         # Overlap check: existing approved or pending requests (simple date range overlap)
         cursor.execute("""
             SELECT COUNT(*) AS cnt FROM leave_requests
-            WHERE user_id=%s AND status IN ('Pending','Approved')
+            WHERE user_id=%s AND status IN ('Pending', 'pending', 'Approved', 'approved')
               AND NOT (end_date < %s OR start_date > %s)
         """,  (user_id, start_dt, end_dt))
         overlap = cursor.fetchone()['cnt']
@@ -2332,12 +2332,12 @@ def get_leave_requests():
                    lr.start_date, lr.end_date, lr.reason, lr.status, lr.created_at as request_date
             FROM leave_requests lr
             JOIN users u ON lr.user_id = u.user_id
-            WHERE lr.status='Pending'
+            WHERE lr.status IN ('Pending', 'pending')
             ORDER BY lr.created_at ASC
         """)
         pending = cursor.fetchall()
         
-        cursor.execute("SELECT COUNT(*) AS total_pending FROM leave_requests WHERE status='Pending'")
+        cursor.execute("SELECT COUNT(*) AS total_pending FROM leave_requests WHERE status IN ('Pending', 'pending')")
         stats = cursor.fetchone()
         conn.close()
         
@@ -2400,7 +2400,7 @@ def review_leave_request(leave_id):
             return jsonify({'success': False, 'message': 'Leave request not found.'}), 404
         
         req_status = req['status'] if isinstance(req, dict) else req[6]
-        if req_status != 'Pending':
+        if req_status not in ('Pending', 'pending'):
             conn.close()
             return jsonify({'success': False, 'message': 'Request already processed.'}), 400
         
@@ -2714,7 +2714,7 @@ def request_compoff():
             # No duplicate pending/approved
             cursor.execute("""
                 SELECT 1 FROM compoff_requests
-                WHERE user_id=%s AND work_date=%s AND status IN ('Pending','Approved')
+                WHERE user_id=%s AND work_date=%s AND status IN ('Pending', 'pending', 'Approved', 'approved')
             """,  (user_id, work_date))
             if cursor.fetchone():
                 flash('You already have a pending/approved request for this date','info'); conn.close(); return redirect(url_for('request_compoff'))
@@ -2766,7 +2766,7 @@ def admin_compoff_requests():
             SELECT cr.request_id, cr.user_id, u.employee_name, u.username, cr.work_date, cr.reason, cr.status, cr.request_date
             FROM compoff_requests cr
             JOIN users u ON cr.user_id = u.user_id
-            WHERE cr.status='Pending'
+            WHERE cr.status IN ('Pending', 'pending')
             ORDER BY cr.request_date ASC
         """)
         pending = cursor.fetchall()
@@ -2781,7 +2781,7 @@ def admin_compoff_requests():
         """)
         recent = cursor.fetchall()
         # Counts
-        cursor.execute("SELECT COUNT(*) AS pending_count FROM compoff_requests WHERE status='Pending'")
+        cursor.execute("SELECT COUNT(*) AS pending_count FROM compoff_requests WHERE status IN ('Pending', 'pending')")
         counts = cursor.fetchone() or {'pending_count':0}
         conn.close()
         return render_template('compoff_requests.html', username=session['username'], pending_requests=pending, recent_requests=recent, counts=counts)
@@ -2812,7 +2812,7 @@ def review_compoff(request_id):
             conn.close(); flash('Request not found','error'); return redirect(url_for('admin_compoff_requests'))
         
         req_status = req['status'] if isinstance(req, dict) else req[5]
-        if req_status != 'Pending':
+        if req_status not in ('Pending', 'pending'):
             conn.close(); flash('Already reviewed','info'); return redirect(url_for('admin_compoff_requests'))
         cursor2 = conn.cursor()
         if decision == 'Approve':
