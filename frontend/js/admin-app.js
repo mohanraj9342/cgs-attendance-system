@@ -159,6 +159,7 @@ function renderEmployees(list) {
     <td><span class="badge badge-${emp.role === 'admin' ? 'admin' : 'employee'}">${emp.role}</span></td>
     <td>
       <div class="btn-group">
+        <button class="btn btn-sm btn-info" onclick="openEmployeeProfile(${emp.user_id}, '${emp.employee_name || emp.username}')">View Profile</button>
         <button class="btn btn-sm btn-outline" onclick="openEditEmployee(${emp.user_id})">Edit</button>
         <button class="btn btn-sm btn-danger" onclick="removeEmployee(${emp.user_id}, '${emp.employee_name}')">Delete</button>
       </div>
@@ -174,6 +175,61 @@ function filterEmployees(query) {
     (e.department || '').toLowerCase().includes(q)
   );
   renderEmployees(filtered);
+}
+
+async function openEmployeeProfile(userId, employeeName) {
+  document.getElementById('profileModalTitle').textContent = `Profile: ${employeeName}`;
+  document.getElementById('employeeProfileModal').classList.add('active');
+  
+  // Reset tables
+  document.getElementById('profileAttendanceBody').innerHTML = '<tr><td colspan="4" class="table-empty">Loading...</td></tr>';
+  document.getElementById('profileLeaveBody').innerHTML = '<tr><td colspan="3" class="table-empty">Loading...</td></tr>';
+  document.getElementById('profileWfhBody').innerHTML = '<tr><td colspan="2" class="table-empty">Loading...</td></tr>';
+
+  // Fetch Attendance
+  try {
+    const attRes = await apiCall(`/api/employee/attendance?user_id=${userId}`);
+    const attList = (attRes && !attRes.success && Array.isArray(attRes)) ? attRes : (attRes && attRes.data ? attRes.data : []);
+    const attBody = document.getElementById('profileAttendanceBody');
+    if (attList.length === 0) attBody.innerHTML = '<tr><td colspan="4" class="table-empty">No records</td></tr>';
+    else {
+      attBody.innerHTML = attList.slice(0, 60).map(r => `<tr>
+        <td>${r.date || ''}</td>
+        <td>${r.check_in_time || '--'}</td>
+        <td>${r.check_out_time || '--'}</td>
+        <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
+      </tr>`).join('');
+    }
+  } catch (e) { document.getElementById('profileAttendanceBody').innerHTML = '<tr><td colspan="4" class="table-empty">Error</td></tr>'; }
+
+  // Fetch Leaves
+  try {
+    const leaveRes = await apiCall(`/api/employee/leave-requests?user_id=${userId}`);
+    const leaveList = leaveRes && leaveRes.success ? (leaveRes.data.data || leaveRes.data || []) : [];
+    const leaveBody = document.getElementById('profileLeaveBody');
+    if (leaveList.length === 0) leaveBody.innerHTML = '<tr><td colspan="3" class="table-empty">No records</td></tr>';
+    else {
+      leaveBody.innerHTML = leaveList.map(r => `<tr>
+        <td><span class="badge badge-info">${r.leave_type || 'Leave'}</span></td>
+        <td style="font-size:0.8rem">${r.start_date} to ${r.end_date}</td>
+        <td><span class="badge badge-${(r.status||'').toLowerCase()}">${r.status}</span></td>
+      </tr>`).join('');
+    }
+  } catch (e) { document.getElementById('profileLeaveBody').innerHTML = '<tr><td colspan="3" class="table-empty">Error</td></tr>'; }
+
+  // Fetch WFH
+  try {
+    const wfhRes = await apiCall(`/api/employee/remote-requests?user_id=${userId}`);
+    const wfhList = wfhRes && wfhRes.success ? (wfhRes.data.data || wfhRes.data || []) : [];
+    const wfhBody = document.getElementById('profileWfhBody');
+    if (wfhList.length === 0) wfhBody.innerHTML = '<tr><td colspan="2" class="table-empty">No records</td></tr>';
+    else {
+      wfhBody.innerHTML = wfhList.map(r => `<tr>
+        <td style="font-size:0.8rem">${r.start_date} to ${r.end_date}</td>
+        <td><span class="badge badge-${(r.status||'').toLowerCase()}">${r.status}</span></td>
+      </tr>`).join('');
+    }
+  } catch (e) { document.getElementById('profileWfhBody').innerHTML = '<tr><td colspan="2" class="table-empty">Error</td></tr>'; }
 }
 
 async function createEmployee() {

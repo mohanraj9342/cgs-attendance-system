@@ -1595,7 +1595,7 @@ def submit_visit_request():
 @app.route('/api/employee/remote-requests', methods=['GET'])
 @login_required
 def get_employee_remote_requests():
-    """Get employee's remote work requests"""
+    user_id = request.args.get('user_id') or session.get('user_id')
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -1603,9 +1603,8 @@ def get_employee_remote_requests():
         cursor.execute("""
             SELECT * FROM remote_work_requests 
             WHERE user_id = %s 
-            AND end_date >= CURRENT_DATE
             ORDER BY start_date DESC
-        """, (session['user_id'],))
+        """, (user_id,))
         requests_list = cursor.fetchall()
         
         conn.close()
@@ -1744,7 +1743,7 @@ def get_employee_attendance_api():
 @app.route('/api/employee/leave-requests')
 @login_required
 def get_employee_leave_requests_api():
-    user_id = session.get('user_id')
+    user_id = request.args.get('user_id') or session.get('user_id')
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -1753,7 +1752,7 @@ def get_employee_leave_requests_api():
             FROM leave_requests 
             WHERE user_id=%s
             ORDER BY created_at DESC 
-            LIMIT 50
+            LIMIT 100
         """, (user_id,))
         records = cursor.fetchall()
         conn.close()
