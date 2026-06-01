@@ -284,7 +284,7 @@ async function loadAttendanceData() {
           <td>${r.date || ''}</td>
           <td>${r.check_in_time || '--'}</td>
           <td>${r.check_out_time || '--'}</td>
-          <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
+          <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td style="font-size:0.8rem">${r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--')}</td>
           <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : 'success'}">${r.geofence_status === 'violation' ? 'Outside' : 'Valid'}</span></td>
           <td style="position:relative;" class="action-cell">

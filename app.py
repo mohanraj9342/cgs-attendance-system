@@ -914,9 +914,24 @@ def get_attendance():
                 r['check_in_time'] = str(r.get('check_in_time')) if r.get('check_in_time') else None
                 r['check_out_time'] = str(r.get('check_out_time')) if r.get('check_out_time') else None
         
-        # Calculate hours worked for each record
+        # Calculate hours worked for each record and backfill missing addresses
         for record in mapped_records:
             try:
+                # 1. Backfill missing address if lat/lon exists
+                if not record.get('check_in_address') and record.get('check_in_latitude') and record.get('check_in_longitude'):
+                    address = get_address_from_coords(record['check_in_latitude'], record['check_in_longitude'])
+                    if not address.startswith('Lat:'):
+                        record['check_in_address'] = address
+                        try:
+                            # Fire and forget update to cache the result
+                            att_id = record.get('attendance_id') or record.get('id')
+                            if att_id:
+                                cursor.execute("UPDATE attendance SET check_in_address = %s WHERE attendance_id = %s", (address, att_id))
+                                conn.commit()
+                        except:
+                            pass
+
+                # 2. Calculate duration
                 if record['check_in_time'] and record['check_out_time']:
                     checkin_str = str(record['check_in_time']).split('.')[0]
                     checkout_str = str(record['check_out_time']).split('.')[0]
@@ -931,7 +946,7 @@ def get_attendance():
                     if record.get('duration_minutes') is None:
                         record['duration_minutes'] = None
             except (ValueError, TypeError) as e:
-                print(f"Error calculating hours for admin record: {e}")
+                print(f"Error calculating metrics for admin record: {e}")
                 record['hours_worked'] = None
                 if record.get('duration_minutes') is None:
                     record['duration_minutes'] = None
@@ -1683,8 +1698,46 @@ def get_employee_attendance_api():
             LIMIT 60
         """, (user_id,))
         records = cursor.fetchall()
+        
+        # Convert to dicts to allow mutation
+        mapped_records = [dict(r) if not isinstance(r, dict) else r for r in records]
+        
+        for record in mapped_records:
+            try:
+                # 1. Backfill missing address if lat/lon exists
+                if not record.get('check_in_address') and record.get('check_in_latitude') and record.get('check_in_longitude'):
+                    address = get_address_from_coords(record['check_in_latitude'], record['check_in_longitude'])
+                    if not address.startswith('Lat:'):
+                        record['check_in_address'] = address
+                        try:
+                            # Fire and forget update
+                            att_id = record.get('attendance_id') or record.get('id')
+                            if att_id:
+                                cursor.execute("UPDATE attendance SET check_in_address = %s WHERE attendance_id = %s", (address, att_id))
+                                conn.commit()
+                        except:
+                            pass
+                
+                # 2. Calculate duration
+                if record.get('check_in_time') and record.get('check_out_time'):
+                    checkin_str = str(record['check_in_time']).split('.')[0]
+                    checkout_str = str(record['check_out_time']).split('.')[0]
+                    checkin_dt = datetime.strptime(checkin_str, "%H:%M:%S")
+                    checkout_dt = datetime.strptime(checkout_str, "%H:%M:%S")
+                    time_diff = checkout_dt - checkin_dt
+                    record['duration_minutes'] = int(time_diff.total_seconds() / 60)
+                else:
+                    record['duration_minutes'] = None
+                    
+                # Format time strings
+                record['date'] = str(record['date']) if record.get('date') else None
+                record['check_in_time'] = str(record['check_in_time']) if record.get('check_in_time') else None
+                record['check_out_time'] = str(record['check_out_time']) if record.get('check_out_time') else None
+            except Exception as e:
+                print(f"Error processing employee record: {e}")
+                
         conn.close()
-        return jsonify(records)
+        return jsonify(mapped_records)
     except Exception as e:
         print(f"Employee attendance API error: {e}")
         return jsonify([])
