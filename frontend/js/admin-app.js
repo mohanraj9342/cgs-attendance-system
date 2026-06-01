@@ -291,16 +291,29 @@ async function loadAttendanceData() {
       if (attendanceMap) {
         attendanceMap.eachLayer(l => { if (l instanceof L.Marker) attendanceMap.removeLayer(l); });
         filtered.forEach(r => {
+          // Check-in marker
           if (r.check_in_latitude && r.check_in_longitude) {
             const color = r.geofence_status === 'violation' ? 'red' : 'green';
             const icon = L.divIcon({ className: '', html: `<div style="width:12px;height:12px;background:${color};border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></div>` });
             L.marker([r.check_in_latitude, r.check_in_longitude], { icon })
-              .bindPopup(`<strong>${r.employee_name}</strong><br>${r.date}<br>${r.check_in_time || ''}`)
+              .bindPopup(`<strong>${r.employee_name} (Check-in)</strong><br>${r.date}<br>${r.check_in_time || ''}`)
+              .addTo(attendanceMap);
+          }
+          // Check-out marker
+          if (r.check_out_latitude && r.check_out_longitude) {
+            const outIcon = L.divIcon({ className: '', html: `<div style="width:12px;height:12px;background:orange;border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></div>` });
+            L.marker([r.check_out_latitude, r.check_out_longitude], { icon: outIcon })
+              .bindPopup(`<strong>${r.employee_name} (Check-out)</strong><br>${r.date}<br>${r.check_out_time || ''}`)
               .addTo(attendanceMap);
           }
         });
-        if (filtered.length > 0 && filtered[0].check_in_latitude) {
-          attendanceMap.setView([filtered[0].check_in_latitude, filtered[0].check_in_longitude], 13);
+        
+        if (filtered.length > 0) {
+          if (filtered[0].check_in_latitude) {
+            attendanceMap.setView([filtered[0].check_in_latitude, filtered[0].check_in_longitude], 13);
+          } else if (filtered[0].check_out_latitude) {
+            attendanceMap.setView([filtered[0].check_out_latitude, filtered[0].check_out_longitude], 13);
+          }
         }
       }
     }
