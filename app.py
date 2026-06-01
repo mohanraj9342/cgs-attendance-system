@@ -866,7 +866,12 @@ def get_attendance():
         
         # Get all employees for dropdown
         cursor.execute("SELECT user_id, employee_name FROM users WHERE role = 'employee' ORDER BY employee_name")
-        employees = cursor.fetchall()
+        emp_records = cursor.fetchall()
+        if emp_records and not isinstance(emp_records[0], dict):
+            emp_cols = [desc[0] for desc in cursor.description]
+            employees = [dict(zip(emp_cols, e)) for e in emp_records]
+        else:
+            employees = list(emp_records)
         
         # Get selected employee and date range
         selected_employee = request.args.get('employee_id', '')
@@ -898,19 +903,20 @@ def get_attendance():
         
         cursor.execute(query, params)
         attendance_records = cursor.fetchall()
-        mapped_records = [dict(r) if isinstance(r, dict) else {
-            'attendance_id': r[0],
-            'user_id': r[1],
-            'date': str(r[2]) if r[2] else None,
-            'check_in_time': str(r[3]) if r[3] else None,
-            'check_out_time': str(r[4]) if r[4] else None,
-            'check_in_address': r[9],
-            'check_in_latitude': r[11],
-            'check_in_longitude': r[12],
-            'duration_minutes': r[17],
-            'geofence_status': r[19],
-            'employee_name': r[26]
-        } for r in attendance_records]
+        # Dynamically map columns to dictionaries to prevent IndexError
+        if attendance_records and not isinstance(attendance_records[0], dict):
+            columns = [desc[0] for desc in cursor.description]
+            mapped_records = [dict(zip(columns, r)) for r in attendance_records]
+            for r in mapped_records:
+                r['date'] = str(r['date']) if r.get('date') else None
+                r['check_in_time'] = str(r['check_in_time']) if r.get('check_in_time') else None
+                r['check_out_time'] = str(r['check_out_time']) if r.get('check_out_time') else None
+        else:
+            mapped_records = list(attendance_records)
+            for r in mapped_records:
+                r['date'] = str(r.get('date')) if r.get('date') else None
+                r['check_in_time'] = str(r.get('check_in_time')) if r.get('check_in_time') else None
+                r['check_out_time'] = str(r.get('check_out_time')) if r.get('check_out_time') else None
         
         # Calculate hours worked for each record
         for record in mapped_records:
@@ -929,13 +935,12 @@ def get_attendance():
                 record['hours_worked'] = None
         
         conn.close()
-        mapped_employees = [{'user_id': e[0] if isinstance(e, tuple) else e['user_id'], 'employee_name': e[1] if isinstance(e, tuple) else e['employee_name']} for e in employees]
         
         # Return JSON for API clients
         return jsonify({
             'success': True,
             'data': {
-                'employees': mapped_employees,
+                'employees': employees,
                 'attendance_records': mapped_records,
                 'selected_employee': selected_employee,
                 'start_date': start_date,
