@@ -70,10 +70,16 @@ async function loadHomeDashboard() {
 
     // Count pending requests
     let pending = 0;
-    const leaveRes = await apiCall('/api/employee/remote-requests');
+    const wfhRes = await apiCall('/api/employee/remote-requests');
+    if (wfhRes && wfhRes.success) {
+      const list = wfhRes.data.data || wfhRes.data || [];
+      pending += list.filter(l => (l.status || '').toLowerCase() === 'pending').length;
+    }
+    
+    const leaveRes = await apiCall('/api/employee/leave-requests');
     if (leaveRes && leaveRes.success) {
       const list = leaveRes.data.data || leaveRes.data || [];
-      pending += list.filter(l => l.status === 'pending').length;
+      pending += list.filter(l => (l.status || '').toLowerCase() === 'pending').length;
     }
     document.getElementById('statPendingReqs').textContent = pending;
   } catch (err) {
