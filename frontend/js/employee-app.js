@@ -57,7 +57,7 @@ async function loadHomeDashboard() {
         } else if (todayRecord.check_in_time) {
           document.getElementById('statTodayStatus').textContent = 'Checked In';
         }
-        if (todayRecord.duration_minutes) {
+        if (todayRecord.duration_minutes !== null && todayRecord.duration_minutes !== undefined) {
           document.getElementById('statWorkHours').textContent = formatDuration(todayRecord.duration_minutes);
         } else if (todayRecord.check_in_time) {
           document.getElementById('statWorkHours').textContent = 'In progress';
@@ -221,7 +221,7 @@ async function loadAttendanceHistory() {
           <td>${r.date}</td>
           <td>${r.check_in_time || '--'}</td>
           <td>${r.check_out_time || '--'}</td>
-          <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
+          <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td><span class="badge badge-${r.check_out_time ? 'success' : 'pending'}">${r.check_out_time ? 'Complete' : 'In Progress'}</span></td>
         </tr>`).join('');
       }
