@@ -853,9 +853,30 @@ def update_employee(user_id):
         print(f"Update employee error: {e}")
         return jsonify({'success': False, 'message': f'Error updating employee: {str(e)}'}), 500
 
+import threading
+
+def backfill_geocoding_background():
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT attendance_id, check_in_latitude, check_in_longitude FROM attendance WHERE check_in_address IS NULL AND check_in_latitude IS NOT NULL LIMIT 20")
+        records = cursor.fetchall()
+        for r in records:
+            att_id = r.get('attendance_id') if isinstance(r, dict) else r[0]
+            lat = r.get('check_in_latitude') if isinstance(r, dict) else r[1]
+            lon = r.get('check_in_longitude') if isinstance(r, dict) else r[2]
+            address = get_address_from_coords(lat, lon)
+            if not address.startswith('Lat:'):
+                cursor.execute("UPDATE attendance SET check_in_address = %s WHERE attendance_id = %s", (address, att_id))
+                conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"Background geocode error: {e}")
+
 @app.route('/api/admin/attendance', methods=['GET'])
 @admin_required
 def get_attendance():
+    threading.Thread(target=backfill_geocoding_background).start()
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -917,19 +938,8 @@ def get_attendance():
         # Calculate hours worked for each record and backfill missing addresses
         for record in mapped_records:
             try:
-                # 1. Backfill missing address if lat/lon exists
-                if not record.get('check_in_address') and record.get('check_in_latitude') and record.get('check_in_longitude'):
-                    address = get_address_from_coords(record['check_in_latitude'], record['check_in_longitude'])
-                    if not address.startswith('Lat:'):
-                        record['check_in_address'] = address
-                        try:
-                            # Fire and forget update to cache the result
-                            att_id = record.get('attendance_id') or record.get('id')
-                            if att_id:
-                                cursor.execute("UPDATE attendance SET check_in_address = %s WHERE attendance_id = %s", (address, att_id))
-                                conn.commit()
-                        except:
-                            pass
+                # Note: Geocoding backfill is now handled asynchronously by a background thread
+                pass
 
                 # 2. Calculate duration
                 if record['check_in_time'] and record['check_out_time']:
@@ -1704,19 +1714,8 @@ def get_employee_attendance_api():
         
         for record in mapped_records:
             try:
-                # 1. Backfill missing address if lat/lon exists
-                if not record.get('check_in_address') and record.get('check_in_latitude') and record.get('check_in_longitude'):
-                    address = get_address_from_coords(record['check_in_latitude'], record['check_in_longitude'])
-                    if not address.startswith('Lat:'):
-                        record['check_in_address'] = address
-                        try:
-                            # Fire and forget update
-                            att_id = record.get('attendance_id') or record.get('id')
-                            if att_id:
-                                cursor.execute("UPDATE attendance SET check_in_address = %s WHERE attendance_id = %s", (address, att_id))
-                                conn.commit()
-                        except:
-                            pass
+                # Note: Geocoding backfill is handled asynchronously
+                pass
                 
                 # 2. Calculate duration
                 if record.get('check_in_time') and record.get('check_out_time'):

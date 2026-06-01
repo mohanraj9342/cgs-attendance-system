@@ -83,7 +83,7 @@ async function loadOverview() {
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
           <td>${r.check_in_time || '--'}</td>
-          <td><span class="badge badge-${r.status === 'present' ? 'success' : 'pending'}">${r.status || 'pending'}</span></td>
+          <td><span class="badge badge-${r.check_out_time ? 'success' : 'pending'}">${r.check_out_time ? 'Complete' : 'In Progress'}</span></td>
         </tr>`).join('');
       }
 
