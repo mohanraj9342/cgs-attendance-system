@@ -83,7 +83,6 @@ async function loadHomeDashboard() {
     }
     document.getElementById('statPendingReqs').textContent = pending;
   } catch (err) {
-    console.error('Dashboard load error:', err);
   }
 }
 

@@ -12,26 +12,21 @@ let currentAttendanceData = {
 
 // Initialize dashboard
 document.addEventListener('DOMContentLoaded', async () => {
-    console.log("[Dashboard] DOMContentLoaded - checking auth");
     
     if (!await requireEmployee()) return;
     
-    console.log("[Dashboard] Auth check passed, verifying session with backend");
     
     // Critical: Verify backend session is available before loading data
     try {
         const sessionCheck = await AuthAPI.getSession();
         if (!sessionCheck.success) {
-            console.error("[Dashboard] Backend session check failed:", sessionCheck);
             showMessage("Session verification failed. Redirecting to login...", "error");
             setTimeout(() => {
                 window.location.href = "/";
             }, 1000);
             return;
         }
-        console.log("[Dashboard] Backend session verified successfully");
     } catch (error) {
-        console.error("[Dashboard] Session verification error:", error);
         showMessage("Session error. Redirecting to login...", "error");
         setTimeout(() => {
             window.location.href = "/";
@@ -86,7 +81,6 @@ async function loadDashboardData() {
         }
 
     } catch (error) {
-        console.error('Error loading dashboard:', error);
         showMessage('Failed to load dashboard data', 'error');
     } finally {
         showLoading(document.querySelector('.container-lg'), false);
@@ -153,7 +147,6 @@ async function capturePhotoAndLocation() {
 
     } catch (error) {
         showMessage('Error: ' + error.message, 'error');
-        console.error(error);
     } finally {
         btn.disabled = false;
         btn.innerHTML = '<i class="fas fa-camera"></i> Capture Photo & Location';

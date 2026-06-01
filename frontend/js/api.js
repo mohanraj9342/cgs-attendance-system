@@ -4,7 +4,6 @@ const API_BASE = window.location.hostname === "localhost"
     ? "http://localhost:5000"
     : "https://cgs-attendance-system-m6q6.onrender.com";
 
-console.log("[API] Initializing API client with base URL:", API_BASE);
 
 /**
  * Make API calls with proper error handling and retry logic
@@ -13,7 +12,6 @@ async function apiCall(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`;
   const method = options.method || "GET";
   
-  console.log(`[API] ${method} ${url}`);
   
   const defaultOptions = {
     method,
@@ -32,25 +30,20 @@ async function apiCall(endpoint, options = {}) {
   
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      console.log(`[API] Attempt ${attempt}/${maxRetries}`);
       
       const response = await fetch(url, fetchOptions);
       
-      console.log(`[API] Response status: ${response.status}`);
       
       // Handle 502/503 (cold start)
       if ((response.status === 502 || response.status === 503) && attempt < maxRetries) {
-        console.log(`[API] Got ${response.status}, waiting before retry...`);
         await new Promise(resolve => setTimeout(resolve, 2000));
         continue;
       }
       
       const data = await response.json();
       
-      console.log(`[API] Response data:`, data);
       
       if (!response.ok && response.status === 401) {
-        console.log("[API] Unauthorized (401) - redirecting to login");
         window.location.href = "/";
         return null;
       }
@@ -59,17 +52,14 @@ async function apiCall(endpoint, options = {}) {
       
     } catch (error) {
       lastError = error;
-      console.error(`[API] Attempt ${attempt} failed:`, error.message);
       
       if (attempt < maxRetries) {
-        console.log(`[API] Waiting 2s before retry...`);
         await new Promise(resolve => setTimeout(resolve, 2000));
       }
     }
   }
   
   // All retries failed
-  console.error(`[API] All ${maxRetries} attempts failed:`, lastError);
   
   if (lastError.message === "Failed to fetch") {
     return {
@@ -90,7 +80,6 @@ async function apiCall(endpoint, options = {}) {
  * User Authentication
  */
 async function login(username, password, role) {
-  console.log(`[API] Login attempt for user: ${username}, role: ${role}`);
   
   const result = await apiCall("/login", {
     method: "POST",
@@ -98,18 +87,11 @@ async function login(username, password, role) {
   });
   
   if (!result.success) {
-    console.error("[API] Login failed:", result.error);
     return { success: false, error: result.error || "Login failed" };
   }
   
-  console.log("[API] Checking result.data.success:", result.data.success);
-  console.log("[API] result.data keys:", Object.keys(result.data || {}));
-  console.log("[API] Full result.data:", JSON.stringify(result.data));
   
   if (result.data.success) {
-    console.log("[API] Login successful");
-    console.log("[API] About to extract user_id:", result.data.user_id);
-    console.log("[API] User data:", result.data);
     // Store user data in localStorage (backend returns at top level of result.data)
     localStorage.setItem("userId", result.data.user_id || username);
     localStorage.setItem("username", result.data.username || username);
@@ -117,11 +99,9 @@ async function login(username, password, role) {
     localStorage.setItem("employeeName", result.data.employee_name || "");
     // Return success WITH the user data so handleLogin can access it
     const returnValue = { success: true, data: result.data, message: "Login successful" };
-    console.log("[API] login() returning:", JSON.stringify(returnValue));
     return returnValue;
   }
   
-  console.error("[API] Login returned false:", result.data);
   return { success: false, error: result.data.message || "Login failed" };
 }
 
@@ -129,7 +109,6 @@ async function login(username, password, role) {
  * Logout
  */
 async function logout() {
-  console.log("[API] Logout");
   localStorage.removeItem("userId");
   localStorage.removeItem("username");
   localStorage.removeItem("role");
@@ -141,7 +120,6 @@ async function logout() {
  * Check Authentication Status
  */
 async function checkAuth() {
-  console.log("[API] Checking auth status");
   const result = await apiCall("/dashboard");
   return result.success;
 }
@@ -349,7 +327,6 @@ const AuthAPI = {
   logout,
   checkAuth,
   async getSession() {
-    console.log("[API] Getting session");
     return apiCall("/session");
   }
 };

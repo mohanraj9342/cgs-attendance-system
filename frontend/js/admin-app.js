@@ -126,7 +126,6 @@ async function loadOverview() {
     document.getElementById('statPendingRequests').textContent = pendingCount;
 
   } catch (err) {
-    console.error('Overview load error:', err);
   }
 }
 

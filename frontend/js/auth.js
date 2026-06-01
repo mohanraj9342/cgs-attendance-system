@@ -20,7 +20,6 @@ function getCurrentUser() {
 // Redirect to login if not authenticated
 function requireAuth() {
   if (!isLoggedIn()) {
-    console.log("[Auth] Not logged in, redirecting to login");
     window.location.href = "/";
   }
 }
@@ -29,7 +28,6 @@ function requireAuth() {
 function requireAdmin() {
   const user = getCurrentUser();
   if (user.role !== "admin") {
-    console.log("[Auth] Not admin, redirecting to login");
     window.location.href = "/";
   }
 }
@@ -38,11 +36,9 @@ function requireAdmin() {
 function requireEmployee() {
   const user = getCurrentUser();
   if (!user.userId) {
-    console.log("[Auth] Not logged in, redirecting to login");
     window.location.href = "/";
   }
   if (user.role !== "employee" && user.role !== "admin") {
-    console.log("[Auth] Not employee, redirecting to login");
     window.location.href = "/";
   }
 }
@@ -63,12 +59,10 @@ function updateUserDisplay() {
     roleDisplay.textContent = user.role.toUpperCase();
   }
   
-  console.log("[Auth] User display updated:", user);
 }
 
 // Show error message to user
 function showError(message) {
-  console.error("[UI] Error:", message);
   
   // Remove any existing error messages
   const existingError = document.querySelector(".alert-error");
@@ -92,7 +86,6 @@ function showError(message) {
 
 // Show success message to user
 function showSuccess(message) {
-  console.log("[UI] Success:", message);
   
   // Remove any existing success messages
   const existingSuccess = document.querySelector(".alert-success");
