@@ -939,13 +939,7 @@ def get_attendance():
         # Return JSON for API clients
         return jsonify({
             'success': True,
-            'data': {
-                'employees': employees,
-                'attendance_records': mapped_records,
-                'selected_employee': selected_employee,
-                'start_date': start_date,
-                'end_date': end_date
-            }
+            'data': mapped_records
         })
         
     except Exception as e:
