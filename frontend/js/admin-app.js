@@ -125,36 +125,6 @@ async function loadOverview() {
 
     document.getElementById('statPendingRequests').textContent = pendingCount;
 
-    // Pending approvals list
-    const approvalDiv = document.getElementById('pendingApprovalsList');
-    if (pendingCount === 0) {
-      approvalDiv.innerHTML = '<p class="text-muted text-center" style="padding:20px">No pending approvals</p>';
-    } else {
-      let html = '<ul class="list-group list-group-flush" style="font-size:0.9rem;">';
-      
-      pendingLeaves.forEach(l => {
-        html += `<li class="list-group-item d-flex justify-content-between align-items-center" style="padding: 0.5rem 0; background: transparent;">
-          <div>
-            <strong>${l.employee_name || 'Unknown'}</strong><br>
-            <span class="text-muted" style="font-size:0.8rem">Leave: ${l.leave_type || 'Time Off'}</span>
-          </div>
-          <button class="btn btn-sm btn-outline-primary" onclick="showTab('leaves'); loadLeaveData();">Review</button>
-        </li>`;
-      });
-      
-      pendingWfh.forEach(w => {
-        html += `<li class="list-group-item d-flex justify-content-between align-items-center" style="padding: 0.5rem 0; background: transparent;">
-          <div>
-            <strong>${w.employee_name || 'Unknown'}</strong><br>
-            <span class="text-muted" style="font-size:0.8rem">WFH Request</span>
-          </div>
-          <button class="btn btn-sm btn-outline-primary" onclick="showTab('wfh'); loadWfhData();">Review</button>
-        </li>`;
-      });
-      
-      html += '</ul>';
-      approvalDiv.innerHTML = html;
-    }
   } catch (err) {
     console.error('Overview load error:', err);
   }
