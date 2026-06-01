@@ -928,11 +928,17 @@ def get_attendance():
                     checkout_dt = datetime.strptime(checkout_str, "%H:%M:%S")
                     time_diff = checkout_dt - checkin_dt
                     record['hours_worked'] = round(time_diff.total_seconds() / 3600, 1)
+                    if record.get('duration_minutes') is None:
+                        record['duration_minutes'] = int(time_diff.total_seconds() / 60)
                 else:
                     record['hours_worked'] = None
+                    if record.get('duration_minutes') is None:
+                        record['duration_minutes'] = None
             except (ValueError, TypeError) as e:
                 print(f"Error calculating hours for admin record: {e}")
                 record['hours_worked'] = None
+                if record.get('duration_minutes') is None:
+                    record['duration_minutes'] = None
         
         conn.close()
         
@@ -992,13 +998,19 @@ def get_employee_report(user_id):
                     checkout_dt = datetime.strptime(checkout_str, "%H:%M:%S")
                     time_diff = checkout_dt - checkin_dt
                     record_dict['hours_worked'] = round(time_diff.total_seconds() / 3600, 1)
+                    if record_dict.get('duration_minutes') is None:
+                        record_dict['duration_minutes'] = int(time_diff.total_seconds() / 60)
                 else:
                     record_dict['hours_worked'] = None
+                    if record_dict.get('duration_minutes') is None:
+                        record_dict['duration_minutes'] = None
                 
                 processed_records.append(record_dict)
             except (ValueError, TypeError) as e:
                 print(f"Error calculating hours for employee report: {e}")
                 record_dict['hours_worked'] = None
+                if record_dict.get('duration_minutes') is None:
+                    record_dict['duration_minutes'] = None
                 processed_records.append(record_dict)
         
         # Get monthly stats
@@ -2047,11 +2059,17 @@ def view_attendance():
                     checkout_dt = datetime.strptime(checkout_str, "%H:%M:%S")
                     time_diff = checkout_dt - checkin_dt
                     record['hours_worked'] = round(time_diff.total_seconds() / 3600, 1)
+                    if record.get('duration_minutes') is None:
+                        record['duration_minutes'] = int(time_diff.total_seconds() / 60)
                 else:
                     record['hours_worked'] = None
+                    if record.get('duration_minutes') is None:
+                        record['duration_minutes'] = None
             except (ValueError, TypeError) as e:
                 print(f"Error calculating hours for record: {e}")
                 record['hours_worked'] = None
+                if record.get('duration_minutes') is None:
+                    record['duration_minutes'] = None
         
         # Prepare chart data
         months = [stat['month'] for stat in monthly_stats] if monthly_stats else ['2025-08', '2025-07', '2025-06']
