@@ -685,9 +685,15 @@ def create_employee():
             return jsonify({'success': False, 'message': 'Username already exists! Please choose a different username.'}), 400
         
         # Generate next user_id (PostgreSQL compatible)
-        cursor.execute("SELECT MAX(CAST(user_id AS INTEGER)) FROM users WHERE user_id::text ~ '^[0-9]+$'")
+        cursor.execute("SELECT MAX(CAST(user_id AS INTEGER)) as max_val FROM users WHERE user_id::text ~ '^[0-9]+$'")
         result = cursor.fetchone()
-        next_id = str((result[0] if result and result[0] else 0) + 1)
+        
+        if isinstance(result, dict):
+            max_val = result.get('max_val') or result.get('max')
+        else:
+            max_val = result[0] if result else 0
+            
+        next_id = str((max_val if max_val else 0) + 1)
         
         # Geocode remote address if provided
         remote_lat = remote_lon = None
@@ -1018,9 +1024,18 @@ def get_employee_report(user_id):
         monthly_stats = cursor.fetchall()
         
         # Prepare chart data
-        months = [stat[0] for stat in monthly_stats] if monthly_stats else ['2025-08']
-        attendance_counts = [stat[1] for stat in monthly_stats] if monthly_stats else [0]
-        avg_checkin_hours = [float(stat[2]) if stat[2] else 9.0 for stat in monthly_stats] if monthly_stats else [9.0]
+        # Prepare chart data
+        if monthly_stats:
+            if isinstance(monthly_stats[0], dict):
+                months = [stat.get('month', '2025-08') for stat in monthly_stats]
+                attendance_counts = [stat.get('days_present', 0) for stat in monthly_stats]
+                avg_checkin_hours = [float(stat.get('avg_checkin_hour')) if stat.get('avg_checkin_hour') else 9.0 for stat in monthly_stats]
+            else:
+                months = [stat[0] for stat in monthly_stats]
+                attendance_counts = [stat[1] for stat in monthly_stats]
+                avg_checkin_hours = [float(stat[2]) if stat[2] else 9.0 for stat in monthly_stats]
+        else:
+            months, attendance_counts, avg_checkin_hours = ['2025-08'], [0], [9.0]
         
         chart_data = {
             'months': months,
