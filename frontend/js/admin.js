@@ -72,7 +72,6 @@ async function loadDashboard() {
             document.getElementById('recentAttendanceTable').innerHTML = rows || '<tr><td colspan="6" class="text-center">No attendance records</td></tr>';
         }
     } catch (error) {
-        console.error('Error loading dashboard:', error);
     }
 }
 
@@ -99,7 +98,6 @@ async function loadEmployees() {
             document.getElementById('employeesTable').innerHTML = rows;
         }
     } catch (error) {
-        console.error('Error loading employees:', error);
         showMessage('Failed to load employees', 'error');
     }
 }
@@ -124,7 +122,6 @@ async function loadAttendance() {
             document.getElementById('attendanceTable').innerHTML = rows || '<tr><td colspan="6" class="text-center">No attendance records</td></tr>';
         }
     } catch (error) {
-        console.error('Error loading attendance:', error);
         showMessage('Failed to load attendance', 'error');
     }
 }
@@ -154,7 +151,6 @@ async function loadLeaveRequests() {
             document.getElementById('leaveTable').innerHTML = rows || '<tr><td colspan="6" class="text-center">No leave requests</td></tr>';
         }
     } catch (error) {
-        console.error('Error loading leave requests:', error);
         showMessage('Failed to load leave requests', 'error');
     }
 }
@@ -183,7 +179,6 @@ async function loadCompOffRequests() {
             document.getElementById('compoffTable').innerHTML = rows || '<tr><td colspan="5" class="text-center">No comp-off requests</td></tr>';
         }
     } catch (error) {
-        console.error('Error loading comp-off requests:', error);
         showMessage('Failed to load comp-off requests', 'error');
     }
 }
@@ -208,7 +203,6 @@ async function loadHolidays() {
             document.getElementById('holidaysTable').innerHTML = rows || '<tr><td colspan="4" class="text-center">No holidays</td></tr>';
         }
     } catch (error) {
-        console.error('Error loading holidays:', error);
         showMessage('Failed to load holidays', 'error');
     }
 }

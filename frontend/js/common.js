@@ -174,7 +174,6 @@ function getUrlParam(key) {
  * Supports error, success, warning, and info messages
  */
 function showMessage(message, type = "info", duration = 3000) {
-    console.log(`[Message] ${type.toUpperCase()}: ${message}`);
     
     // Remove any existing messages
     const existingMessages = document.querySelectorAll(".alert-notification");

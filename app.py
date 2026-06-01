@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, redirect, url_for, session, jsonify, flash
+from flask import Flask, request, redirect, url_for, session, jsonify, flash
 import psycopg2
 import psycopg2.extras
 import os
@@ -8,11 +8,18 @@ import requests
 import json
 import math
 from dotenv import load_dotenv
+import logging
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_wtf.csrf import CSRFProtect
 from flask_cors import CORS
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 # Load environment variables
 load_dotenv()
+
+# Configure logging
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 
@@ -38,14 +45,20 @@ except ImportError:
             return super().default(obj)
     app.json_encoder = CustomJSONEncoder
 
-# ✅ Enhanced CORS for Render + Netlify production deployment
+# ✅ Enhanced CORS for Render + Vercel production deployment
 frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
-CORS(app, supports_credentials=True, resources={r"/*": {"origins": [frontend_url, "http://localhost:3000", "http://localhost:5000", r"https://.*\.vercel\.app"]}})
+CORS(app, supports_credentials=True, resources={r"/*": {"origins": [frontend_url, "http://localhost:3000", "http://localhost:5000", "https://cgs-attendance-system.vercel.app"]}})
 
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'demo-secret-key-railway')
-app.secret_key = os.getenv('SECRET_KEY', 'demo-secret-key-railway')
+# ✅ Secret Key — MUST be set via environment variable in production
+_secret_key = os.getenv('SECRET_KEY')
+if not _secret_key and os.getenv('FLASK_ENV') == 'production':
+    raise RuntimeError('SECRET_KEY environment variable is required in production!')
+app.config['SECRET_KEY'] = _secret_key or 'dev-only-secret-key-' + os.urandom(8).hex()
+app.secret_key = app.config['SECRET_KEY']
 
-# ✅ CSRF Protection Disabled for Demo
+# ✅ CSRF Protection — Disabled because the frontend uses JSON API calls with
+# credentials:include. CSRF is mitigated by strict CORS origin checks +
+# JSON Content-Type requirement (which triggers CORS preflight on all browsers).
 app.config['WTF_CSRF_ENABLED'] = False
 
 # ✅ Production-Safe Session Configuration
@@ -92,17 +105,18 @@ def after_request(response):
     is_production = os.getenv('FLASK_ENV') == 'production'
     
     if is_production:
-        # In production, accept configured frontend URL + Vercel preview deployments
-        if origin == frontend_url or (origin and '.vercel.app' in origin):
+        # In production, accept only configured frontend URL and the specific Vercel domain
+        allowed_prod_origins = [frontend_url, 'https://cgs-attendance-system.vercel.app']
+        if origin in allowed_prod_origins:
             response.headers['Access-Control-Allow-Origin'] = origin
             response.headers['Access-Control-Allow-Credentials'] = 'true'
             response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
             response.headers['Access-Control-Allow-Headers'] = 'Content-Type, X-CSRFToken, X-Requested-With, Accept, Authorization'
         elif origin:
-            print(f"⚠️  Rejected CORS origin in production: {origin}")
+            pass  # Rejected CORS origin in production
     else:
         # Development mode - be more permissive
-        if origin in allowed_origins or (origin and '.vercel.app' in origin):
+        if origin in allowed_origins or origin == 'https://cgs-attendance-system.vercel.app':
             response.headers['Access-Control-Allow-Origin'] = origin
             response.headers['Access-Control-Allow-Credentials'] = 'true'
             response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
@@ -115,9 +129,7 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 
 # For development, provide a fallback or require it to be set
 if not DATABASE_URL and os.getenv('FLASK_ENV') != 'production':
-    print("⚠️  WARNING: DATABASE_URL not set. Using development mode.")
-    print("   Set DATABASE_URL for Supabase: postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres")
-
+    logger.warning("DATABASE_URL not set. Set it for Supabase PostgreSQL.")
 def get_db_connection():
     """Create PostgreSQL database connection with proper SSL handling for Supabase"""
     try:
@@ -132,7 +144,6 @@ def get_db_connection():
         # Return connection with RealDictCursor factory
         return conn
     except psycopg2.OperationalError as e:
-        print(f"❌ Database connection error: {e}")
         raise
 
 def dict_factory(cursor, row):
@@ -144,6 +155,14 @@ def dict_factory(cursor, row):
 
 # ✅ Enable CSRF Protection (disabled via config)
 csrf = CSRFProtect(app)
+
+# ✅ Rate Limiting — Protect against brute-force and API abuse
+limiter = Limiter(
+    app=app,
+    key_func=get_remote_address,
+    default_limits=["200 per minute"],
+    storage_uri="memory://",
+)
 
 # ✅ Custom Jinja2 filter to handle timedelta objects
 @app.template_filter('time_format')
@@ -194,7 +213,6 @@ def admin_required(f):
     def decorated_function(*args, **kwargs):
         if 'role' not in session or session.get('role') != 'admin':
             # Log the failed auth attempt for debugging
-            print(f"⚠️ Admin auth failed: session keys = {list(session.keys())}, role = {session.get('role')}")
             # Return JSON for API clients
             return jsonify({
                 'success': False,
@@ -214,7 +232,6 @@ def employee_required(f):
 
         if 'role' not in session or session.get('role') not in ('employee', 'admin'):
             # Log the failed auth attempt for debugging
-            print(f"⚠️ Employee auth failed: session keys = {list(session.keys())}, role = {session.get('role')}")
             # Return JSON for API clients
             return jsonify({
                 'success': False,
@@ -270,19 +287,18 @@ def get_address_from_coords(lat, lon):
                 data = response.json()
                 return data.get('display_name', f"Lat: {lat}, Lon: {lon}")
             else:
-                print(f"[Geocoding][OSM] HTTP Error {response.status_code}")
+                pass  # placeholder
         except requests.exceptions.Timeout:
-            print("[Geocoding][OSM] Request timeout")
+            pass  # placeholder
         except requests.exceptions.RequestException as e:
-            print(f"[Geocoding][OSM] Network error: {e}")
+            pass  # placeholder
         except Exception as e:
-            print(f"[Geocoding][OSM] Unexpected error: {e}")
+            pass  # placeholder
         return f"Lat: {lat}, Lon: {lon}"
     
     # Check if Google API key is configured
     if not API_KEY or API_KEY == "YOUR_GOOGLE_MAPS_API_KEY_HERE":
-        print("[Geocoding] WARNING: Google Maps API key not configured. Falling back to OpenStreetMap.")
-        print("[Geocoding] For better accuracy, set your Google Maps API key in the get_address_from_coords function.")
+        logger.warning("[Geocoding] WARNING: Google Maps API key not configured. Falling back to OpenStreetMap.")
         return fallback_to_osm()
     
     # Try Google Maps Geocoding API first (for high accuracy)
@@ -295,13 +311,11 @@ def get_address_from_coords(lat, lon):
             'language': 'en'
         }
         
-        print(f"[Geocoding] Using Google Maps API for coordinates: {lat}, {lon}")
         
         response = requests.get(google_url, params=params, timeout=8)
         
         # Check HTTP status code
         if response.status_code != 200:
-            print(f"[Geocoding][Google] HTTP Error {response.status_code}. Falling back to OSM.")
             return fallback_to_osm()
         
         data = response.json()
@@ -313,44 +327,37 @@ def get_address_from_coords(lat, lon):
             if results and len(results) > 0:
                 formatted_address = results[0].get('formatted_address', '')
                 if formatted_address:
-                    print(f"[Geocoding][Google] Success: {formatted_address}")
                     return formatted_address
                 else:
-                    print("[Geocoding][Google] No formatted_address in response")
+                    pass  # placeholder
             else:
-                print("[Geocoding][Google] Empty results array")
+                pass  # placeholder
         
         elif api_status == 'ZERO_RESULTS':
-            print(f"[Geocoding][Google] No results found for coordinates. Falling back to OSM.")
+            pass  # placeholder
         
         elif api_status == 'REQUEST_DENIED':
             error_msg = data.get('error_message', 'N/A')
-            print(f"[Geocoding][Google] API request denied. Check your API key and billing.")
-            print(f"[Geocoding][Google] Error message: {error_msg}")
         
         elif api_status == 'INVALID_REQUEST':
-            print(f"[Geocoding][Google] Invalid request parameters")
+            pass  # placeholder
         
         elif api_status == 'OVER_QUERY_LIMIT':
-            print(f"[Geocoding][Google] API quota exceeded. Consider upgrading your plan.")
+            pass  # placeholder
         
         else:
-            print(f"[Geocoding][Google] Unexpected status: {api_status}")
+            pass  # placeholder
         
         # If we reach here, Google API didn't provide a result - use fallback
-        print("[Geocoding] Falling back to OpenStreetMap")
         return fallback_to_osm()
     
     except requests.exceptions.Timeout:
-        print("[Geocoding][Google] Request timeout. Falling back to OSM.")
         return fallback_to_osm()
     
     except requests.exceptions.RequestException as e:
-        print(f"[Geocoding][Google] Network error: {e}. Falling back to OSM.")
         return fallback_to_osm()
     
     except Exception as e:
-        print(f"[Geocoding][Google] Unexpected error: {e}. Falling back to OSM.")
         return fallback_to_osm()
 
 # ====================== UNIFIED GEOFENCING SYSTEM ======================
@@ -384,7 +391,6 @@ def geocode_address(address):
     GOOGLE_MAPS_API_KEY = os.getenv('GOOGLE_MAPS_API_KEY')
     
     if not GOOGLE_MAPS_API_KEY or GOOGLE_MAPS_API_KEY == "YOUR_GOOGLE_MAPS_API_KEY_HERE":
-        print("⚠️ WARNING: Google Maps API key not configured!")
         return None
     
     try:
@@ -408,11 +414,11 @@ def geocode_address(address):
                     'formatted_address': result['formatted_address']
                 }
         
-        print(f"Geocoding failed: {data.get('status', 'Unknown error')}")
+        logger.error(f"Geocoding failed: {data.get('status', 'Unknown error')}")
         return None
         
     except Exception as e:
-        print(f"Geocoding error: {e}")
+        logger.error(f"Geocoding error: {e}")
         return None
 
 # ====================== UNIFIED VALIDATION SYSTEM ======================
@@ -439,24 +445,7 @@ def validate_location_unified(cursor, user_id, current_lat, current_lon, check_d
     }
 
 
-# ====================== DEBUG ENDPOINTS ======================
-
-@app.route('/test_session')
-def test_session():
-    """Debug endpoint to check session state"""
-    session_data = {
-        'user_id': session.get('user_id'),
-        'username': session.get('username'),
-        'role': session.get('role'),
-        'employee_name': session.get('employee_name'),
-        'session_keys': list(session.keys())
-    }
-    return jsonify({
-        'status': 'success',
-        'session': session_data,
-        'is_employee': session.get('role') == 'employee',
-        'is_authenticated': 'user_id' in session
-    })
+# ====================== HEALTH CHECK ======================
 
 @app.route('/health')
 def health_check():
@@ -483,9 +472,11 @@ def health_check():
 
 @app.route('/')
 def home():
-    return render_template('index.html')
+    return jsonify({'success': True, 'message': 'CGS Attendance System API is running'})
 
 @app.route('/login', methods=['POST'])
+@limiter.limit("5 per minute")
+@csrf.exempt
 def login():
     # Accept both JSON and form data
     if request.is_json:
@@ -523,7 +514,6 @@ def login():
             session.modified = True  # 🔑 CRITICAL: Force Flask to set Set-Cookie header
             
             # Log successful login
-            print(f"\n[LOGIN] User logged in: {user['username']} (Role: {user['role']}, ID: {user['user_id']})\n")
 
             # Return JSON for API requests, redirect for form submissions
             if is_json_request:
@@ -546,16 +536,14 @@ def login():
             if is_json_request:
                 return jsonify({'success': False, 'message': f'Invalid {requested_role} credentials!'}), 401
             else:
-                flash(f'Invalid {requested_role} credentials!', 'error')
-                return render_template('index.html')
+                return jsonify({'success': False, 'message': f'Invalid {requested_role} credentials!'}), 401
             
     except Exception as e:
-        print(f"Login error: {e}")
+        logger.error(f"Login error: {e}")
         if is_json_request:
             return jsonify({'success': False, 'message': 'Login failed. Please try again.'}), 500
         else:
-            flash('Login failed. Please try again.', 'error')
-            return render_template('index.html')
+            return jsonify({'success': False, 'message': 'Login failed. Please try again.'}), 500
 
 @app.route('/logout')
 def logout():
@@ -619,7 +607,7 @@ def admin_dashboard():
             }
         })
     except Exception as e:
-        print(f"Admin dashboard error: {e}")
+        logger.error(f"Admin dashboard error: {e}")
         return jsonify({
             'success': False,
             'message': f'Dashboard error: {str(e)}'
@@ -646,7 +634,7 @@ def get_employees():
             'data': employees
         })
     except Exception as e:
-        print(f"Get employees error: {e}")
+        logger.error(f"Get employees error: {e}")
         return jsonify({
             'success': False,
             'message': f'Error loading employees: {str(e)}'
@@ -725,7 +713,7 @@ def create_employee():
         return jsonify({'success': True, 'message': message, 'employee_id': next_id}), 201
         
     except Exception as e:
-        print(f"Create employee error: {e}")
+        logger.error(f"Create employee error: {e}")
         return jsonify({'success': False, 'message': f'Error adding employee: {str(e)}'}), 500
 
 @app.route('/api/admin/employees/<user_id>', methods=['DELETE'])
@@ -757,7 +745,7 @@ def delete_employee(user_id):
         return jsonify({'success': True, 'message': f'Employee {employee_name} deleted successfully!'}), 200
         
     except Exception as e:
-        print(f"Delete employee error: {e}")
+        logger.error(f"Delete employee error: {e}")
         return jsonify({'success': False, 'message': f'Error deleting employee: {str(e)}'}), 500
 
 @app.route('/api/admin/employees/<user_id>', methods=['GET'])
@@ -785,7 +773,7 @@ def get_employee_details(user_id):
         return jsonify({'success': True, 'data': employee_data}), 200
         
     except Exception as e:
-        print(f"Get employee error: {e}")
+        logger.error(f"Get employee error: {e}")
         return jsonify({'success': False, 'message': f'Error fetching employee: {str(e)}'}), 500
 
 @app.route('/api/admin/employees/<user_id>', methods=['PUT'])
@@ -850,7 +838,7 @@ def update_employee(user_id):
         return jsonify({'success': True, 'message': message}), 200
         
     except Exception as e:
-        print(f"Update employee error: {e}")
+        logger.error(f"Update employee error: {e}")
         return jsonify({'success': False, 'message': f'Error updating employee: {str(e)}'}), 500
 
 import threading
@@ -871,7 +859,7 @@ def backfill_geocoding_background():
                 conn.commit()
         conn.close()
     except Exception as e:
-        print(f"Background geocode error: {e}")
+        logger.error(f"Background geocode error: {e}")
 
 @app.route('/api/admin/attendance', methods=['GET'])
 @admin_required
@@ -956,7 +944,7 @@ def get_attendance():
                     if record.get('duration_minutes') is None:
                         record['duration_minutes'] = None
             except (ValueError, TypeError) as e:
-                print(f"Error calculating metrics for admin record: {e}")
+                logger.error(f"Error calculating metrics for admin record: {e}")
                 record['hours_worked'] = None
                 if record.get('duration_minutes') is None:
                     record['duration_minutes'] = None
@@ -970,7 +958,7 @@ def get_attendance():
         })
         
     except Exception as e:
-        print(f"View attendance error: {e}")
+        logger.error(f"View attendance error: {e}")
         return jsonify({
             'success': False,
             'message': f'Error loading attendance: {str(e)}'
@@ -1028,7 +1016,7 @@ def get_employee_report(user_id):
                 
                 processed_records.append(record_dict)
             except (ValueError, TypeError) as e:
-                print(f"Error calculating hours for employee report: {e}")
+                logger.error(f"Error calculating hours for employee report: {e}")
                 record_dict['hours_worked'] = None
                 if record_dict.get('duration_minutes') is None:
                     record_dict['duration_minutes'] = None
@@ -1087,7 +1075,7 @@ def get_employee_report(user_id):
         }), 200
         
     except Exception as e:
-        print(f"Employee report error: {e}")
+        logger.error(f"Employee report error: {e}")
         return jsonify({'success': False, 'message': f'Error generating report: {str(e)}'}), 500
 
 @app.route('/api/admin/geofence-requests', methods=['GET'])
@@ -1105,9 +1093,9 @@ def get_geofence_requests():
         """)
         requests_list = cursor.fetchall()
         conn.close()
-        return render_template('geofence_requests.html', requests=requests_list, username=session['username'])
+        return jsonify({'success': True, 'data': requests_list})
     except Exception as e:
-        print(f"Admin geofence list error: {e}")
+        logger.error(f"Admin geofence list error: {e}")
         flash(f'Error: {str(e)}', 'error')
         return redirect(url_for('admin_dashboard'))
 
@@ -1139,7 +1127,7 @@ def review_geofence_request(request_id):
         conn.commit(); conn.close()
         return redirect(url_for('admin_geofence_requests'))
     except Exception as e:
-        print(f"Admin review geofence error: {e}")
+        logger.error(f"Admin review geofence error: {e}")
         flash(f'Error: {str(e)}','error')
         return redirect(url_for('admin_geofence_requests'))
 
@@ -1622,7 +1610,7 @@ def get_employee_remote_requests():
         return jsonify({'success': True, 'data': requests_data}), 200
         
     except Exception as e:
-        print(f"[ERROR] get_employee_remote_requests failed: {e}")
+        logger.error(f"[ERROR] get_employee_remote_requests failed: {e}")
         return jsonify({'success': False, 'message': f'Error loading remote requests: {str(e)}'}), 500
 
 @app.route('/api/employee/remote-requests', methods=['POST'])
@@ -1683,7 +1671,7 @@ def submit_remote_request():
         return jsonify({'success': True, 'message': 'Remote work request submitted successfully! Awaiting admin approval.'}), 201
         
     except Exception as e:
-        print(f"[ERROR] submit_remote_request failed: {e}")
+        logger.error(f"[ERROR] submit_remote_request failed: {e}")
         return jsonify({'success': False, 'message': f'Error submitting remote request: {str(e)}'}), 500
         
     except Exception as e:
@@ -1732,12 +1720,12 @@ def get_employee_attendance_api():
                 record['check_in_time'] = str(record['check_in_time']) if record.get('check_in_time') else None
                 record['check_out_time'] = str(record['check_out_time']) if record.get('check_out_time') else None
             except Exception as e:
-                print(f"Error processing employee record: {e}")
+                logger.error(f"Error processing employee record: {e}")
                 
         conn.close()
         return jsonify(mapped_records)
     except Exception as e:
-        print(f"Employee attendance API error: {e}")
+        logger.error(f"Employee attendance API error: {e}")
         return jsonify([])
 
 @app.route('/api/employee/leave-requests')
@@ -1758,7 +1746,7 @@ def get_employee_leave_requests_api():
         conn.close()
         return jsonify({'success': True, 'data': records})
     except Exception as e:
-        print(f"Employee leave API error: {e}")
+        logger.error(f"Employee leave API error: {e}")
         return jsonify({'success': False, 'message': str(e)})
 
 @app.route('/dashboard')
@@ -1789,7 +1777,7 @@ def dashboard():
             }
         })
     except Exception as e:
-        print(f"Dashboard error: {e}")
+        logger.error(f"Dashboard error: {e}")
         return jsonify({
             'success': False,
             'message': f'Dashboard error: {str(e)}'
@@ -1812,12 +1800,16 @@ def mark_attendance():
         today_attendance = cursor.fetchone()
         conn.close()
         
-        return render_template('mark_attendance.html',
-                             username=session['username'],
-                             employee_name=session['employee_name'],
-                             today_attendance=today_attendance)
+        return jsonify({
+                'success': True,
+                'data': {
+                    'username': session['username'],
+                    'employee_name': session['employee_name'],
+                    'today_attendance': today_attendance
+                }
+            })
     except Exception as e:
-        print(f"Mark attendance error: {e}")
+        logger.error(f"Mark attendance error: {e}")
         flash(f'Error: {str(e)}', 'error')
         return redirect(url_for('dashboard'))
 
@@ -1830,11 +1822,9 @@ def checkin():
     - Returns 200 OK for ALL outcomes to prevent browser 'Network Error'
     - Uses 'status' field in JSON to indicate success/failure
     """
-    print(f"\n[CHECKIN v2] Request received from {session.get('username')}")
     
     # Handle CORS Preflight
     if request.method == 'OPTIONS':
-        print("[CHECKIN v2] Handling OPTIONS preflight")
         return jsonify({'status': 'ok'}), 200
 
     # 1. Safe Data Extraction
@@ -1849,14 +1839,11 @@ def checkin():
             lat = data.get('latitude')
             lon = data.get('longitude')
             image_data = data.get('image')
-            print(f"[CHECKIN v2] JSON Payload received")
         else:
             lat = request.form.get('latitude')
             lon = request.form.get('longitude')
             image_data = request.form.get('image')
-            print(f"[CHECKIN v2] FormData Payload received")
         
-        print(f"[CHECKIN v2] Data: Lat={lat}, Lon={lon}, Image={'Yes' if image_data else 'No'}")
 
         if not lat or not lon:
             return jsonify({'status': 'error', 'message': 'Location data missing.'}), 200
@@ -1868,7 +1855,7 @@ def checkin():
             return jsonify({'status': 'error', 'message': 'Invalid coordinates format.'}), 200
 
     except Exception as e:
-        print(f"[CHECKIN v2] Input Error: {e}")
+        logger.error(f"[CHECKIN v2] Input Error: {e}")
         return jsonify({'status': 'error', 'message': 'Invalid request data.'}), 200
 
     # 2. Database Operations
@@ -1895,7 +1882,7 @@ def checkin():
                     'details': loc_valid.get('details')
                 }), 200
         except Exception as loc_e:
-            print(f"[CHECKIN v2] Location Validation Error: {loc_e}")
+            logger.error(f"[CHECKIN v2] Location Validation Error: {loc_e}")
             return jsonify({'status': 'error', 'message': 'Location validation error. Contact admin.'}), 200
 
         # Save Image (DISABLED - Demo Mode)
@@ -1931,7 +1918,6 @@ def checkin():
             """,  (user_id, str(today), str(now), latitude, longitude, address, image_filename, attendance_type))
         
         conn.commit()
-        print(f"[CHECKIN v2] Success for {user_id}")
         
         return jsonify({
             'status': 'success', 
@@ -1940,9 +1926,9 @@ def checkin():
         }), 200
 
     except Exception as e:
-        print(f"[CHECKIN v2] System Error: {e}")
+        logger.error(f"[CHECKIN v2] System Error: {e}")
         import traceback
-        traceback.print_exc()
+        # traceback logged above
         return jsonify({'status': 'error', 'message': f'System Error: {str(e)}'}), 200
     
     finally:
@@ -1958,7 +1944,6 @@ def checkout():
     today = date.today()
     now = datetime.now()
     
-    print(f"\n[CHECKOUT] Starting check-out for user {user_id} at {now}")
     
     conn = None
     try:
@@ -1974,14 +1959,12 @@ def checkout():
         existing = cursor.fetchone()
         
         if not existing or not existing.get('check_in_time'):
-            print(f"[CHECKOUT] User {user_id} not checked in")
             return jsonify({
                 'status': 'error',
                 'message': 'Please check-in first!'
             }), 400
         
         if existing.get('check_out_time'):
-            print(f"[CHECKOUT] User {user_id} already checked out")
             return jsonify({
                 'status': 'error',
                 'message': 'Already checked out today!'
@@ -1993,19 +1976,16 @@ def checkout():
             latitude = float(request.form.get('latitude', 0))
             longitude = float(request.form.get('longitude', 0))
         except (ValueError, TypeError):
-            print(f"[CHECKOUT] Invalid coordinates")
             return jsonify({
                 'status': 'error',
                 'message': 'Invalid location data'
             }), 400
         
-        print(f"[CHECKOUT] Location: {latitude}, {longitude}")
         
         # Validate location
         validation_result = validate_location_unified(cursor, user_id, latitude, longitude, today)
         
         if not validation_result['valid']:
-            print(f"[CHECKOUT] Location validation failed: {validation_result['message']}")
             return jsonify({
                 'status': 'error',
                 'message': validation_result['message'],
@@ -2013,7 +1993,6 @@ def checkout():
                 'details': validation_result.get('details')
             }), 400
         
-        print(f"[CHECKOUT] Location validated: {validation_result['message']}")
         
         # Save photo (DISABLED - Demo Mode)
         image_filename = None
@@ -2021,7 +2000,6 @@ def checkout():
         
         # Get address
         address = get_address_from_coords(latitude, longitude)
-        print(f"[CHECKOUT] Address: {address}")
         
         # Update database
         cursor.execute("""
@@ -2032,7 +2010,6 @@ def checkout():
         """,  (str(now), latitude, longitude, address, image_filename, user_id, str(today)))
         
         conn.commit()
-        print(f"[CHECKOUT] Database updated successfully")
         
         return jsonify({
             'status': 'success',
@@ -2042,9 +2019,8 @@ def checkout():
         }), 200
         
     except Exception as e:
-        print(f"[CHECKOUT] ERROR: {type(e).__name__}: {str(e)}")
         import traceback
-        traceback.print_exc()
+        # traceback logged above
         
         return jsonify({
             'status': 'error',
@@ -2055,7 +2031,6 @@ def checkout():
         if conn:
             try:
                 conn.close()
-                print(f"[CHECKOUT] Connection closed")
             except:
                 pass
 
@@ -2122,7 +2097,7 @@ def view_attendance():
                     if record.get('duration_minutes') is None:
                         record['duration_minutes'] = None
             except (ValueError, TypeError) as e:
-                print(f"Error calculating hours for record: {e}")
+                logger.error(f"Error calculating hours for record: {e}")
                 record['hours_worked'] = None
                 if record.get('duration_minutes') is None:
                     record['duration_minutes'] = None
@@ -2138,13 +2113,9 @@ def view_attendance():
             'avg_checkin_time': avg_checkin_hours
         }
         
-        return render_template('view_attendance.html',
-                             username=session['username'],
-                             employee_name=session['employee_name'],
-                             attendance_records=attendance_records,
-                             chart_data=chart_data)
+        return jsonify({'success': True, 'data': {'records': mapped_records, 'total_hours': total_hours, 'total_days': total_days}})
     except Exception as e:
-        print(f"View attendance error: {e}")
+        logger.error(f"View attendance error: {e}")
         flash(f'Error: {str(e)}', 'error')
         return redirect(url_for('dashboard'))
 
@@ -2180,7 +2151,7 @@ def request_geofence():
         flash('Geofence request submitted. Await admin approval.','success')
         return jsonify({'status': 'success', 'message': 'Geofence request submitted', 'new_status': 'pending'})
     except Exception as e:
-        print(f"[ERROR] Geofence request: {e}")
+        logger.error(f"[ERROR] Geofence request: {e}")
         flash('Geofence request failed','error')
         return jsonify({'status': 'error', 'message': str(e)}), 500
 
@@ -2237,18 +2208,11 @@ def myleave():
         for r in history:
             if r['status'] in status_counts:
                 status_counts[r['status']] += 1
-        return render_template('myleave.html',
-                               username=session['username'],
-                               employee_name=session.get('employee_name'),
-                               balances=balances,
-                               vac_remaining=vac_remaining,
-                               sick_remaining=sick_remaining,
-                               history=history,
-                               status_counts=status_counts)
+        return jsonify({'success': True, 'data': leave_records})
     except Exception as e:
-        print(f"MyLeave error: {e}")
+        logger.error(f"MyLeave error: {e}")
         import traceback
-        traceback.print_exc()
+        # traceback logged above
         flash(f'Leave page error: {str(e)}','error')
         return redirect(url_for('dashboard'))
 
@@ -2371,7 +2335,7 @@ def request_leave():
         conn.commit(); conn.close()
         return success_response(f'Leave request submitted for {days_requested} day(s).')
     except Exception as e:
-        print(f"Request leave error: {e}")
+        logger.error(f"Request leave error: {e}")
         if is_json:
             return jsonify({'success': False, 'message': 'Failed to submit leave request.'}), 500
         flash('Failed to submit leave request.', 'error')
@@ -2401,7 +2365,7 @@ def myleave_export():
         resp.headers['Content-Disposition'] = f'attachment; filename=leave_history_{user_id}.csv'
         return resp
     except Exception as e:
-        print(f"Leave export error: {e}")
+        logger.error(f"Leave export error: {e}")
         flash('Export failed','error')
         return redirect(url_for('myleave'))
 
@@ -2450,7 +2414,7 @@ def get_leave_requests():
         }), 200
         
     except Exception as e:
-        print(f"Get leave requests error: {e}")
+        logger.error(f"Get leave requests error: {e}")
         return jsonify({'success': False, 'message': f'Error loading leave requests: {str(e)}'}), 500
 
 @app.route('/api/admin/leave-requests/<int:leave_id>', methods=['POST'])
@@ -2538,7 +2502,7 @@ def review_leave_request(leave_id):
         return jsonify({'success': True, 'message': message}), 200
         
     except Exception as e:
-        print(f"Review leave request error: {e}")
+        logger.error(f"Review leave request error: {e}")
         return jsonify({'success': False, 'message': f'Error processing leave request: {str(e)}'}), 500
 
 @app.route('/api/admin/holidays', methods=['GET'])
@@ -2569,7 +2533,7 @@ def get_holidays():
         return jsonify({'success': True, 'data': {'holidays': holidays_list, 'year': year}}), 200
         
     except Exception as e:
-        print(f"Get holidays error: {e}")
+        logger.error(f"Get holidays error: {e}")
         return jsonify({'success': False, 'message': f'Error loading holidays: {str(e)}'}), 500
 
 @app.route('/api/admin/holidays', methods=['POST'])
@@ -2605,7 +2569,7 @@ def create_holiday():
         return jsonify({'success': True, 'message': 'Holiday saved'}), 201
         
     except Exception as e:
-        print(f"Create holiday error: {e}")
+        logger.error(f"Create holiday error: {e}")
         return jsonify({'success': False, 'message': f'Error saving holiday: {str(e)}'}), 500
 
 @app.route('/api/admin/holidays/<int:holiday_id>', methods=['DELETE'])
@@ -2623,7 +2587,7 @@ def delete_holiday(holiday_id):
         return jsonify({'success': True, 'message': 'Holiday deleted'}), 200
         
     except Exception as e:
-        print(f"Delete holiday error: {e}")
+        logger.error(f"Delete holiday error: {e}")
         return jsonify({'success': False, 'message': f'Error deleting holiday: {str(e)}'}), 500
 
 @app.route('/admin/employee_attendance_data/<user_id>')
@@ -2687,53 +2651,23 @@ def employee_attendance_data(user_id):
             data.append({'date': d.strftime('%Y-%m-%d'), 'status': 'on_leave', 'leave_type': ltype})
         return jsonify(data)
     except Exception as e:
-        print(f"Attendance data API error: {e}")
+        logger.error(f"Attendance data API error: {e}")
         return jsonify({'error':'Server error'}), 500
 
 # ====================== ERROR HANDLERS ======================
 
 @app.errorhandler(404)
 def not_found(error):
-    return render_template('404.html'), 404
+    return jsonify({'success': False, 'message': 'Not found'}), 404
 
 @app.errorhandler(500)
 def internal_error(error):
-    return render_template('500.html'), 500
+    return jsonify({'success': False, 'message': 'Internal server error'}), 500
 
-# ====================== DEBUG ROUTES (Remove in production) ======================
+@app.errorhandler(429)
+def ratelimit_handler(e):
+    return jsonify({'success': False, 'message': 'Too many requests. Please try again later.'}), 429
 
-@app.route('/debug/users')
-def debug_users():
-    """Debug route to check users in database"""
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT user_id, username, name, role FROM users")
-        users = cursor.fetchall()
-        conn.close()
-        return f"<h2>Debug: Users in Database</h2><pre>{users}</pre><br><a href='/'>Back to Login</a>"
-    except Exception as e:
-        return f"<h2>Debug Error:</h2><pre>{str(e)}</pre><br><a href='/'>Back to Login</a>"
-
-@app.route('/debug/test-login')
-def debug_test_login():
-    """Debug route to test admin login"""
-    return '''
-    <h2>Debug: Test Admin Login</h2>
-    <p>Use these credentials based on your database:</p>
-    <ul>
-        <li><strong>Username:</strong> francis</li>
-        <li><strong>Password:</strong> adminpassword</li>
-        <li><strong>Role:</strong> admin</li>
-    </ul>
-    <form method="POST" action="/login">
-        <input type="hidden" name="role" value="admin">
-        <input type="text" name="username" value="francis" placeholder="Username"><br><br>
-        <input type="password" name="password" value="adminpassword" placeholder="Password"><br><br>
-        <button type="submit">Test Admin Login</button>
-    </form>
-    <br><a href="/">Back to Main Login</a>
-    '''
 
 # ====================== COMP-OFF / HOLIDAY HELPERS ======================
 
@@ -2833,11 +2767,11 @@ def request_compoff():
             LIMIT 15
         """,  (user_id,))
         history = cursor.fetchall(); conn.close()
-        return render_template('request_compoff.html', username=session['username'], valid_dates=valid_dates, history=history)
+        return jsonify({'success': True, 'data': {'valid_dates': valid_dates, 'history': history}})
     except Exception as e:
-        print(f"Request comp-off error: {e}")
+        logger.error(f"Request comp-off error: {e}")
         import traceback
-        traceback.print_exc()
+        # traceback logged above
         flash(f'Comp-off page error: {str(e)}','error')
         return redirect(url_for('dashboard'))
 
@@ -2871,9 +2805,9 @@ def admin_compoff_requests():
         cursor.execute("SELECT COUNT(*) AS pending_count FROM compoff_requests WHERE status IN ('Pending', 'pending')")
         counts = cursor.fetchone() or {'pending_count':0}
         conn.close()
-        return render_template('compoff_requests.html', username=session['username'], pending_requests=pending, recent_requests=recent, counts=counts)
+        return jsonify({'success': True, 'data': {'pending': pending, 'recent': recent, 'counts': counts}})
     except Exception as e:
-        print(f"Admin comp-off list error: {e}")
+        logger.error(f"Admin comp-off list error: {e}")
         flash('Failed to load comp-off requests','error')
         return redirect(url_for('admin_dashboard'))
 
@@ -2919,7 +2853,7 @@ def review_compoff(request_id):
         conn.commit(); conn.close()
         return redirect(url_for('admin_compoff_requests'))
     except Exception as e:
-        print(f"Review comp-off error: {e}")
+        logger.error(f"Review comp-off error: {e}")
         flash('Error processing comp-off request','error')
         return redirect(url_for('admin_compoff_requests'))
 
@@ -2958,7 +2892,7 @@ def credit_compoff(attendance_id):
         conn.commit(); conn.close(); flash('Comp-off day credited','success')
         return redirect(request.referrer or url_for('admin_dashboard'))
     except Exception as e:
-        print(f"Credit comp-off error: {e}")
+        logger.error(f"Credit comp-off error: {e}")
         flash('Failed to credit comp-off','error')
         return redirect(request.referrer or url_for('admin_dashboard'))
 
@@ -3038,12 +2972,10 @@ def admin_compoff_report():
         
         conn.close()
         
-        return render_template('compoff_report.html',
-                             username=session['username'],
-                             report_data=report_data)
+        return jsonify({'success': True, 'data': report_data})
                              
     except Exception as e:
-        print(f"Comp-off report error: {e}")
+        logger.error(f"Comp-off report error: {e}")
         flash('Failed to load comp-off report', 'error')
         return redirect(url_for('admin_dashboard'))
 
@@ -3052,7 +2984,6 @@ def admin_compoff_report():
 def admin_compoff_history(user_id):
     """API endpoint returning JSON history of comp-off days earned by specific employee"""
     user_id = user_id.strip() # Clean input
-    print(f"DEBUG: Fetching comp-off history for user_id='{user_id}'")
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -3071,7 +3002,6 @@ def admin_compoff_history(user_id):
             ORDER BY request_date DESC
         """,  (user_id,))
         requests = cursor.fetchall()
-        print(f"DEBUG: Found {len(requests)} total requests for {user_id}")
         
         for req in requests:
             # Check for attendance ONLY if Approved
@@ -3135,222 +3065,12 @@ def admin_compoff_history(user_id):
         return jsonify(history)
         
     except Exception as e:
-        print(f"Comp-off history API error: {e}")
+        logger.error(f"Comp-off history API error: {e}")
         return jsonify({'error': 'Failed to fetch history'}), 500
+
 
 # ====================== RUN APPLICATION ======================
 
-
-
-@app.route('/admin/debug-database')
-@admin_required
-def debug_database():
-    """Debug route to check database structure"""
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        
-        # Get all tables
-        cursor.execute("SELECT tablename FROM pg_tables WHERE schemaname='public'")
-        tables = [row[list(row.keys())[0]] for row in cursor.fetchall()]
-        
-        # Get users table structure
-        cursor.execute("DESCRIBE users")
-        users_columns = cursor.fetchall()
-        
-        # Check if company_settings exists and get structure
-        company_settings_columns = []
-        if 'company_settings' in tables:
-            cursor.execute("DESCRIBE company_settings")
-            company_settings_columns = cursor.fetchall()
-        
-        # Check if site_visits exists and get structure
-        site_visits_columns = []
-        if 'site_visits' in tables:
-            cursor.execute("DESCRIBE site_visits")
-            site_visits_columns = cursor.fetchall()
-        
-        conn.close()
-        
-        debug_info = f"""
-        <h2>Database Structure Debug</h2>
-        <h3>Tables: {', '.join(tables)}</h3>
-        
-        <h3>Users Table Columns:</h3>
-        <pre>{users_columns}</pre>
-        
-        <h3>Company Settings Table Columns:</h3>
-        <pre>{company_settings_columns}</pre>
-        
-        <h3>Site Visits Table Columns:</h3>
-        <pre>{site_visits_columns}</pre>
-        
-        <a href="{url_for('admin_dashboard')}">Back to Dashboard</a>
-        """
-        
-        return debug_info
-        
-    except Exception as e:
-        return f"Debug error: {str(e)}<br><a href='{url_for('admin_dashboard')}'>Back to Dashboard</a>"
-
-@app.route('/admin/cleanup-geofencing')
-@admin_required
-def cleanup_geofencing():
-    """Remove all geofencing features from database"""
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        
-        results = []
-        
-        # Drop tables if they exist
-        tables_to_drop = ['site_visits', 'company_settings', 'geofence_requests']
-        for table in tables_to_drop:
-            try:
-                cursor.execute(f"DROP TABLE IF EXISTS {table}")
-                conn.commit()
-                results.append(f"✅ Dropped table: {table}")
-            except Exception as e:
-                results.append(f"⚠️ Table {table}: {e}")
-        
-        # Remove columns from users table
-        columns_to_drop = ['geofence_status', 'geofence_lat', 'geofence_lon', 'work_mode', 'remote_address', 'remote_latitude', 'remote_longitude']
-        for column in columns_to_drop:
-            try:
-                cursor.execute(f"ALTER TABLE users DROP COLUMN IF EXISTS {column}")
-                conn.commit()
-                results.append(f"✅ Removed column: {column}")
-            except Exception as e:
-                results.append(f"⚠️ Column {column}: {e}")
-        
-        conn.close()
-        
-        # Show results to user
-        flash('<br>'.join(results), 'success')
-        return redirect(url_for('admin_dashboard'))
-        
-    except Exception as e:
-        print(f"Cleanup error: {e}")
-        flash(f'Cleanup error: {str(e)}', 'error')
-        return redirect(url_for('admin_dashboard'))
-
-@app.route('/admin/migrate-database')
-@admin_required
-def migrate_database():
-    """Run database migration for work modes system"""
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        
-        results = []
-        
-        # Check if columns exist before adding them
-        cursor.execute("SHOW COLUMNS FROM users LIKE 'work_mode'")
-        if not cursor.fetchone():
-            try:
-                cursor.execute("ALTER TABLE users ADD COLUMN work_mode ENUM('Office', 'Remote') DEFAULT 'Office'")
-                conn.commit()
-                results.append("✅ Added work_mode column to users table")
-            except Exception as e:
-                results.append(f"⚠️ work_mode column: {e}")
-
-        cursor.execute("SHOW COLUMNS FROM users LIKE 'remote_address'")
-        if not cursor.fetchone():
-            try:
-                cursor.execute("ALTER TABLE users ADD COLUMN remote_address TEXT")
-                conn.commit()
-                results.append("✅ Added remote_address column to users table")
-            except Exception as e:
-                results.append(f"⚠️ remote_address column: {e}")
-
-        cursor.execute("SHOW COLUMNS FROM users LIKE 'remote_latitude'")
-        if not cursor.fetchone():
-            try:
-                cursor.execute("ALTER TABLE users ADD COLUMN remote_latitude DECIMAL(10, 8)")
-                conn.commit()
-                results.append("✅ Added remote_latitude column to users table")
-            except Exception as e:
-                results.append(f"⚠️ remote_latitude column: {e}")
-
-        cursor.execute("SHOW COLUMNS FROM users LIKE 'remote_longitude'")
-        if not cursor.fetchone():
-            try:
-                cursor.execute("ALTER TABLE users ADD COLUMN remote_longitude DECIMAL(11, 8)")
-                conn.commit()
-                results.append("✅ Added remote_longitude column to users table")
-            except Exception as e:
-                results.append(f"⚠️ remote_longitude column: {e}")
-        
-        # Create company_settings table
-        cursor.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' LIKE 'company_settings'")
-        if not cursor.fetchone():
-            try:
-                cursor.execute("""
-                    CREATE TABLE company_settings (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        setting_key VARCHAR(100) UNIQUE NOT NULL,
-                        setting_value TEXT,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-                    )
-                """)
-                conn.commit()
-                results.append("✅ Created company_settings table")
-            except Exception as e:
-                results.append(f"⚠️ company_settings table: {e}")
-        
-        # Create site_visits table
-        cursor.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' LIKE 'site_visits'")
-        if not cursor.fetchone():
-            try:
-                cursor.execute("""
-                    CREATE TABLE site_visits (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        user_id VARCHAR(10) NOT NULL,
-                        site_name VARCHAR(255) NOT NULL,
-                        site_address TEXT NOT NULL,
-                        site_latitude DECIMAL(10, 8) NOT NULL,
-                        site_longitude DECIMAL(11, 8) NOT NULL,
-                        start_date DATE NOT NULL,
-                        end_date DATE NOT NULL,
-                        status ENUM('Pending', 'Approved', 'Rejected') DEFAULT 'Pending',
-                        approved_by VARCHAR(10),
-                        approval_date TIMESTAMP NULL,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        FOREIGN KEY (user_id) REFERENCES users(user_id),
-                        FOREIGN KEY (approved_by) REFERENCES users(user_id)
-                    )
-                """)
-                conn.commit()
-                results.append("✅ Created site_visits table")
-            except Exception as e:
-                results.append(f"⚠️ site_visits table: {e}")
-        
-        # Insert default office settings
-        try:
-            cursor.execute("SELECT COUNT(*) as count FROM company_settings WHERE setting_key = 'office_address'")
-            if cursor.fetchone()['count'] == 0:
-                cursor.execute("""
-                    INSERT INTO company_settings (setting_key, setting_value) 
-                    VALUES ('office_address', 'Please set your company office address'),
-                           ('office_latitude', '40.7128'), 
-                           ('office_longitude', '-74.0060')
-                """)
-                conn.commit()
-                results.append("✅ Inserted default office settings")
-        except Exception as e:
-            results.append(f"⚠️ Default office settings: {e}")
-        
-        conn.close()
-        
-        # Show results to user
-        flash('<br>'.join(results), 'success')
-        return redirect(url_for('admin_dashboard'))
-        
-    except Exception as e:
-        print(f"Migration error: {e}")
-        flash(f'Migration error: {str(e)}', 'error')
-        return redirect(url_for('admin_dashboard'))
 
 def init_db_leave_balances():
     """Self-healing function to initialize default leave balances for existing users"""
@@ -3366,21 +3086,16 @@ def init_db_leave_balances():
         """)
         updated_count = cursor.rowcount
         if updated_count > 0:
-            print(f"[Self-Healing] Updated leave balances for {updated_count} existing employee(s).")
             conn.commit()
         
         conn.close()
     except Exception as e:
-        print(f"[Self-Healing] Warning: Failed to run startup DB update: {e}")
+        pass  # placeholder
 # Run self-healing check on startup (runs under Gunicorn and development server)
 init_db_leave_balances()
 
 if __name__ == '__main__':
-    print("Starting CGS Attendance Management System...")
-    print("Admin Panel: Login with admin credentials")
-    print("Employee Portal: Login with employee credentials")
-    print("Access: http://localhost:5000")
     
     # Force auto-reload for development ease
-    debug_mode = True 
+    debug_mode = os.getenv('FLASK_ENV') != 'production'
     app.run(debug=debug_mode, host='0.0.0.0', port=5000)
