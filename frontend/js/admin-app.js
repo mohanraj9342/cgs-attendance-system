@@ -96,8 +96,10 @@ async function loadOverview() {
     let pendingCount = 0;
     const leaveRes = await apiCall('/api/admin/leave-requests');
     if (leaveRes && leaveRes.success) {
-      const leaves = leaveRes.data.data || leaveRes.data || [];
-      const pendingLeaves = leaves.filter(l => l.status === 'pending');
+      let leaves = leaveRes.data.data || leaveRes.data || [];
+      if (leaves.pending_requests) leaves = leaves.pending_requests;
+      if (!Array.isArray(leaves)) leaves = [];
+      const pendingLeaves = leaves.filter(l => (l.status || '').toLowerCase() === 'pending');
       pendingCount += pendingLeaves.length;
       if (pendingLeaves.length > 0) {
         document.getElementById('leaveBadge').style.display = '';
@@ -107,8 +109,10 @@ async function loadOverview() {
 
     const wfhRes = await apiCall('/api/admin/remote-requests');
     if (wfhRes && wfhRes.success) {
-      const wfhs = wfhRes.data.data || wfhRes.data || [];
-      const pendingWfh = wfhs.filter(w => w.status === 'pending');
+      let wfhs = wfhRes.data.data || wfhRes.data || [];
+      if (wfhs.remote_requests) wfhs = wfhs.remote_requests;
+      if (!Array.isArray(wfhs)) wfhs = [];
+      const pendingWfh = wfhs.filter(w => (w.status || '').toLowerCase() === 'pending');
       pendingCount += pendingWfh.length;
       if (pendingWfh.length > 0) {
         document.getElementById('wfhBadge').style.display = '';
