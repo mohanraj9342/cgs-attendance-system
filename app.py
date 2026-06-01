@@ -662,9 +662,13 @@ def create_employee():
         else:
             data = request.form.to_dict()
         
-        name = data.get('name', '').strip()
+        name = data.get('employee_name', data.get('name', '')).strip()
         username = data.get('username', '').strip()
         password = data.get('password', '')
+        department = data.get('department', 'General').strip()
+        email = data.get('email', '').strip()
+        phone = data.get('phone', '').strip()
+        role = data.get('role', 'employee').strip()
         work_mode = data.get('work_mode', 'Office')
         remote_address = data.get('remote_address', '').strip()
         
@@ -696,15 +700,14 @@ def create_employee():
             else:
                 geocode_message = 'Employee added, but unable to geocode remote address. Manual configuration needed.'
         
-        # Insert new employee with geofencing support
         # Insert new employee with geofencing support and default leave balances (20 vacation, 12 sick days)
         hashed_password = generate_password_hash(password)
         cursor.execute("""
-            INSERT INTO users (employee_name, username, password, role, work_mode, 
+            INSERT INTO users (employee_name, username, password, role, department, email, phone, work_mode, 
                              remote_address, remote_lat, remote_lon,
                              vacation_days_total, sick_days_total, vacation_days_taken, sick_days_taken) 
-            VALUES (%s, %s, %s, 'employee', %s, %s, %s, %s, 20, 12, 0, 0)
-        """, (name, username, hashed_password, work_mode, remote_address, remote_lat, remote_lon))
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 20, 12, 0, 0)
+        """, (name, username, hashed_password, role, department, email, phone, work_mode, remote_address, remote_lat, remote_lon))
         
         conn.commit()
         conn.close()
@@ -770,17 +773,8 @@ def get_employee_details(user_id):
         if isinstance(employee, dict):
             employee_data = employee
         else:
-            # If it's a tuple, we need to map it properly
-            employee_data = {
-                'user_id': employee[0],
-                'employee_name': employee[1],
-                'username': employee[2],
-                'role': employee[3],
-                'work_mode': employee[4],
-                'remote_address': employee[5],
-                'remote_lat': employee[6],
-                'remote_lon': employee[7]
-            }
+            columns = [desc[0] for desc in cursor.description]
+            employee_data = dict(zip(columns, employee))
         
         return jsonify({'success': True, 'data': employee_data}), 200
         
@@ -798,23 +792,19 @@ def update_employee(user_id):
         else:
             data = request.form.to_dict()
         
-        name = data.get('name', '').strip()
-        username = data.get('username', '').strip()
+        name = data.get('employee_name', data.get('name', '')).strip()
         password = data.get('password', '').strip()
+        department = data.get('department', '').strip()
+        email = data.get('email', '').strip()
+        phone = data.get('phone', '').strip()
         work_mode = data.get('work_mode', 'Office')
         remote_address = data.get('remote_address', '').strip()
         
-        if not name or not username:
-            return jsonify({'success': False, 'message': 'Name and username are required!'}), 400
+        if not name:
+            return jsonify({'success': False, 'message': 'Employee name is required!'}), 400
         
         conn = get_db_connection()
         cursor = conn.cursor()
-        
-        # Check if username exists for other users
-        cursor.execute("SELECT user_id FROM users WHERE username = %s AND user_id != %s", (username, user_id))
-        if cursor.fetchone():
-            conn.close()
-            return jsonify({'success': False, 'message': 'Username already exists! Please choose a different username.'}), 400
         
         # Geocode remote address if provided
         remote_lat = remote_lon = None
@@ -832,17 +822,17 @@ def update_employee(user_id):
             hashed_password = generate_password_hash(password)
             cursor.execute("""
                 UPDATE users 
-                SET employee_name = %s, username = %s, password = %s, work_mode = %s,
+                SET employee_name = %s, password = %s, department = %s, email = %s, phone = %s, work_mode = %s,
                     remote_address = %s, remote_lat = %s, remote_lon = %s
                 WHERE user_id = %s AND role = 'employee'
-            """, (name, username, hashed_password, work_mode, remote_address, remote_lat, remote_lon, user_id))
+            """, (name, hashed_password, department, email, phone, work_mode, remote_address, remote_lat, remote_lon, user_id))
         else:
             cursor.execute("""
                 UPDATE users 
-                SET employee_name = %s, username = %s, work_mode = %s,
+                SET employee_name = %s, department = %s, email = %s, phone = %s, work_mode = %s,
                     remote_address = %s, remote_lat = %s, remote_lon = %s
                 WHERE user_id = %s AND role = 'employee'
-            """, (name, username, work_mode, remote_address, remote_lat, remote_lon, user_id))
+            """, (name, department, email, phone, work_mode, remote_address, remote_lat, remote_lon, user_id))
         
         conn.commit()
         conn.close()
