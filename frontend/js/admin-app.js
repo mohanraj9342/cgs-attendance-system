@@ -399,7 +399,7 @@ function renderLeaves(list) {
     <td>${l.end_date || ''}</td>
     <td style="max-width:200px;font-size:0.85rem">${l.reason || '--'}</td>
     <td><span class="badge badge-${l.status}">${l.status}</span></td>
-    <td>${l.status === 'pending' ? `
+    <td>${(l.status || '').toLowerCase() === 'pending' ? `
       <div class="btn-group">
         <button class="btn btn-sm btn-success" onclick="reviewLeave(${l.leave_request_id || l.leave_id}, 'approved')">Approve</button>
         <button class="btn btn-sm btn-danger" onclick="reviewLeave(${l.leave_request_id || l.leave_id}, 'rejected')">Reject</button>
@@ -410,7 +410,7 @@ function renderLeaves(list) {
 
 function filterLeaves(status) {
   if (status === 'all') renderLeaves(allLeaves);
-  else renderLeaves(allLeaves.filter(l => l.status === status));
+  else renderLeaves(allLeaves.filter(l => (l.status || '').toLowerCase() === status.toLowerCase()));
 }
 
 async function reviewLeave(id, decision) {
@@ -443,7 +443,7 @@ async function loadWfhData() {
           <td>${w.end_date || ''}</td>
           <td style="max-width:200px;font-size:0.85rem">${w.reason || '--'}</td>
           <td><span class="badge badge-${w.status}">${w.status}</span></td>
-          <td>${w.status === 'pending' ? `
+          <td>${(w.status || '').toLowerCase() === 'pending' ? `
             <div class="btn-group">
               <button class="btn btn-sm btn-success" onclick="reviewWfh(${w.request_id}, 'approved')">Approve</button>
               <button class="btn btn-sm btn-danger" onclick="reviewWfh(${w.request_id}, 'rejected')">Reject</button>

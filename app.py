@@ -2420,8 +2420,8 @@ def get_leave_requests():
                    lr.start_date, lr.end_date, lr.reason, lr.status, lr.created_at as request_date
             FROM leave_requests lr
             JOIN users u ON lr.user_id = u.user_id
-            WHERE lr.status IN ('Pending', 'pending')
-            ORDER BY lr.created_at ASC
+            ORDER BY lr.created_at DESC
+            LIMIT 100
         """)
         pending = cursor.fetchall()
         
