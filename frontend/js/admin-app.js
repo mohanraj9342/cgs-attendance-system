@@ -263,20 +263,23 @@ function initAttendanceMap() {
   }, 100);
 }
 
+let currentFilteredAttendance = [];
+
 async function loadAttendanceData() {
   const tbody = document.getElementById('attendanceTableBody');
-  tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Loading...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="8" class="table-empty">Loading...</td></tr>';
   try {
     const res = await apiCall('/api/admin/attendance');
     if (res && res.success) {
       const records = res.data.data || res.data || [];
       const dateFilter = document.getElementById('attendanceDate').value;
-      const filtered = dateFilter ? records.filter(r => r.date === dateFilter) : records;
+      const filtered = dateFilter ? records.filter(r => r.date === dateFilter) : [];
+      currentFilteredAttendance = filtered;
 
       if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No records found</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="table-empty">No records found</td></tr>';
       } else {
-        tbody.innerHTML = filtered.map(r => `<tr>
+        tbody.innerHTML = filtered.map((r, index) => `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
           <td>${r.check_in_time || '--'}</td>
@@ -284,41 +287,78 @@ async function loadAttendanceData() {
           <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
           <td style="font-size:0.8rem">${r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--')}</td>
           <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : 'success'}">${r.geofence_status === 'violation' ? 'Outside' : 'Valid'}</span></td>
+          <td style="position:relative;" class="action-cell">
+            <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
+            <div id="attMenu_${index}" style="display:none; position:absolute; right:10px; top:100%; background:white; border:1px solid #ddd; box-shadow:0 4px 6px rgba(0,0,0,0.1); border-radius:4px; z-index:1000; padding:5px; min-width:130px; text-align:left;">
+              <a href="#" onclick="showEmployeeOnMap(${index}); return false;" style="display:block; padding:8px 10px; color:#333; text-decoration:none; font-size:0.85rem; border-radius:3px;">📍 Show on Map</a>
+            </div>
+          </td>
         </tr>`).join('');
       }
 
-      // Plot on map
+      // Clear map initially - only show on map when user clicks the 3-dot action
       if (attendanceMap) {
         attendanceMap.eachLayer(l => { if (l instanceof L.Marker) attendanceMap.removeLayer(l); });
-        filtered.forEach(r => {
-          // Check-in marker
-          if (r.check_in_latitude && r.check_in_longitude) {
-            const color = r.geofence_status === 'violation' ? 'red' : 'green';
-            const icon = L.divIcon({ className: '', html: `<div style="width:12px;height:12px;background:${color};border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></div>` });
-            L.marker([r.check_in_latitude, r.check_in_longitude], { icon })
-              .bindPopup(`<strong>${r.employee_name} (Check-in)</strong><br>${r.date}<br>${r.check_in_time || ''}`)
-              .addTo(attendanceMap);
-          }
-          // Check-out marker
-          if (r.check_out_latitude && r.check_out_longitude) {
-            const outIcon = L.divIcon({ className: '', html: `<div style="width:12px;height:12px;background:orange;border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></div>` });
-            L.marker([r.check_out_latitude, r.check_out_longitude], { icon: outIcon })
-              .bindPopup(`<strong>${r.employee_name} (Check-out)</strong><br>${r.date}<br>${r.check_out_time || ''}`)
-              .addTo(attendanceMap);
-          }
-        });
-        
-        if (filtered.length > 0) {
-          if (filtered[0].check_in_latitude) {
-            attendanceMap.setView([filtered[0].check_in_latitude, filtered[0].check_in_longitude], 13);
-          } else if (filtered[0].check_out_latitude) {
-            attendanceMap.setView([filtered[0].check_out_latitude, filtered[0].check_out_longitude], 13);
-          }
-        }
       }
     }
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="table-empty">Failed to load</td></tr>';
+  }
+}
+
+function toggleAttendanceMenu(index) {
+  document.querySelectorAll('[id^="attMenu_"]').forEach(el => {
+    if (el.id !== 'attMenu_' + index) el.style.display = 'none';
+  });
+  const menu = document.getElementById('attMenu_' + index);
+  if (menu) {
+    menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+  }
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.action-cell')) {
+    document.querySelectorAll('[id^="attMenu_"]').forEach(el => el.style.display = 'none');
+  }
+});
+
+function showEmployeeOnMap(index) {
+  toggleAttendanceMenu(index);
+  const r = currentFilteredAttendance[index];
+  if (!r || !attendanceMap) return;
+  
+  attendanceMap.eachLayer(l => { if (l instanceof L.Marker) attendanceMap.removeLayer(l); });
+  
+  let plotted = false;
+  
+  if (r.check_in_latitude && r.check_in_longitude) {
+    const color = r.geofence_status === 'violation' ? 'red' : 'green';
+    const icon = L.divIcon({ className: '', html: `<div style="width:12px;height:12px;background:${color};border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></div>` });
+    L.marker([r.check_in_latitude, r.check_in_longitude], { icon })
+      .bindPopup(`<strong>${r.employee_name} (Check-in)</strong><br>${r.date}<br>${r.check_in_time || ''}`)
+      .addTo(attendanceMap)
+      .openPopup();
+    attendanceMap.setView([r.check_in_latitude, r.check_in_longitude], 15);
+    plotted = true;
+  }
+  
+  if (r.check_out_latitude && r.check_out_longitude) {
+    const outIcon = L.divIcon({ className: '', html: `<div style="width:12px;height:12px;background:orange;border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></div>` });
+    const m = L.marker([r.check_out_latitude, r.check_out_longitude], { icon: outIcon })
+      .bindPopup(`<strong>${r.employee_name} (Check-out)</strong><br>${r.date}<br>${r.check_out_time || ''}`)
+      .addTo(attendanceMap);
+    
+    if (!plotted) {
+      m.openPopup();
+      attendanceMap.setView([r.check_out_latitude, r.check_out_longitude], 15);
+      plotted = true;
+    }
+  }
+  
+  if (!plotted) {
+    showToast('No location data available for this record.', 'warning');
+  } else {
+    document.getElementById('attendanceMap').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
 
