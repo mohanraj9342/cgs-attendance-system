@@ -133,16 +133,20 @@ async function loadOverview() {
 // ==================== EMPLOYEES ====================
 async function loadEmployeesList() {
   const tbody = document.getElementById('employeesTableBody');
+  const tbodyWise = document.getElementById('employeeWiseTableBody');
   tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Loading...</td></tr>';
+  if (tbodyWise) tbodyWise.innerHTML = '<tr><td colspan="4" class="table-empty">Loading...</td></tr>';
   try {
     const res = await apiCall('/api/admin/employees');
     if (res && res.success) {
       const employees = res.data.data || res.data || [];
       allEmployees = employees;
       renderEmployees(employees);
+      if (tbodyWise) renderEmployeeWise(employees);
     }
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Failed to load</td></tr>';
+    if (tbodyWise) tbodyWise.innerHTML = '<tr><td colspan="4" class="table-empty">Failed to load</td></tr>';
   }
 }
 
@@ -159,10 +163,25 @@ function renderEmployees(list) {
     <td><span class="badge badge-${emp.role === 'admin' ? 'admin' : 'employee'}">${emp.role}</span></td>
     <td>
       <div class="btn-group">
-        <button class="btn btn-sm btn-info" onclick="openEmployeeProfile(${emp.user_id}, '${emp.employee_name || emp.username}')">View Profile</button>
         <button class="btn btn-sm btn-outline" onclick="openEditEmployee(${emp.user_id})">Edit</button>
         <button class="btn btn-sm btn-danger" onclick="removeEmployee(${emp.user_id}, '${emp.employee_name}')">Delete</button>
       </div>
+    </td>
+  </tr>`).join('');
+}
+
+function renderEmployeeWise(list) {
+  const tbody = document.getElementById('employeeWiseTableBody');
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" class="table-empty">No employees found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(emp => `<tr>
+    <td><strong>${emp.employee_name || emp.username}</strong></td>
+    <td>${emp.username}</td>
+    <td>${emp.department || 'General'}</td>
+    <td>
+      <button class="btn btn-sm btn-info" onclick="openEmployeeProfile(${emp.user_id}, '${emp.employee_name || emp.username}')">View Details</button>
     </td>
   </tr>`).join('');
 }
@@ -175,6 +194,16 @@ function filterEmployees(query) {
     (e.department || '').toLowerCase().includes(q)
   );
   renderEmployees(filtered);
+}
+
+function filterEmployeeWise(query) {
+  const q = query.toLowerCase();
+  const filtered = allEmployees.filter(e =>
+    (e.employee_name || '').toLowerCase().includes(q) ||
+    (e.username || '').toLowerCase().includes(q) ||
+    (e.department || '').toLowerCase().includes(q)
+  );
+  renderEmployeeWise(filtered);
 }
 
 async function openEmployeeProfile(userId, employeeName) {
