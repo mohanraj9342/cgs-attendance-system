@@ -1,21 +1,5 @@
 /* Employee Dashboard Application Logic */
 
-// Format raw time string (e.g. "11:08:26.551693") into clean 12-hour format ("11:08 AM")
-function formatTimeClean(timeStr) {
-  if (!timeStr) return '--';
-  try {
-    // Strip microseconds and extra parts
-    const parts = timeStr.toString().split('.')[0].split(':');
-    let hours = parseInt(parts[0], 10);
-    const minutes = parts[1] || '00';
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    hours = hours % 12 || 12;
-    return hours + ':' + minutes + ' ' + ampm;
-  } catch (e) {
-    return timeStr;
-  }
-}
-
 let checkInMap = null;
 let userMarker = null;
 
@@ -140,7 +124,7 @@ async function loadAttendanceStatus() {
         document.getElementById('btnCheckIn').style.display = 'none';
         document.getElementById('btnCheckOut').style.display = 'none';
       } else if (todayRecord && todayRecord.check_in_time) {
-        statusDiv.innerHTML = '<p style="color:#0984e3;font-weight:600">Checked in at ' + formatTimeClean(todayRecord.check_in_time) + '. Ready to check out.</p>';
+        statusDiv.innerHTML = '<p style="color:#0984e3;font-weight:600">Checked in at ' + formatTime(todayRecord.check_in_time) + '. Ready to check out.</p>';
         document.getElementById('btnCheckIn').style.display = 'none';
         document.getElementById('btnCheckOut').style.display = '';
       } else {
@@ -240,8 +224,8 @@ async function loadAttendanceHistory() {
       } else {
         tbody.innerHTML = records.map(r => `<tr>
           <td>${r.date}</td>
-          <td>${formatTimeClean(r.check_in_time)}</td>
-          <td>${formatTimeClean(r.check_out_time)}</td>
+          <td>${formatTime(r.check_in_time) || '--'}</td>
+          <td>${formatTime(r.check_out_time) || '--'}</td>
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td><span class="badge badge-${r.check_out_time ? 'success' : 'pending'}">${r.check_out_time ? 'Complete' : 'In Progress'}</span></td>
         </tr>`).join('');

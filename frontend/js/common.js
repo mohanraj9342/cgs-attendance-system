@@ -59,13 +59,21 @@ function formatDate(date) {
 }
 
 // Format time
-function formatTime(time) {
-    if (!time) return "";
-    if (typeof time === "string") {
-        const [hours, minutes] = time.split(":");
-        return `${hours}:${minutes}`;
+function formatTime(timeStr) {
+    if (!timeStr) return "";
+    try {
+        if (typeof timeStr !== "string") {
+            timeStr = timeStr.toString();
+        }
+        const parts = timeStr.split('.')[0].split(':');
+        let hours = parseInt(parts[0], 10);
+        const minutes = parts[1] || '00';
+        const ampm = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12 || 12;
+        return `${hours}:${minutes} ${ampm}`;
+    } catch (e) {
+        return timeStr;
     }
-    return time.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 }
 
 // Format datetime
