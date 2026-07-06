@@ -3,6 +3,7 @@ import psycopg2
 import psycopg2.extras
 import os
 from datetime import datetime, date, timedelta, time
+from zoneinfo import ZoneInfo
 import base64
 import requests
 import json
@@ -1863,8 +1864,8 @@ def checkin():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        today = date.today()
-        now = datetime.now()
+        now = datetime.now(ZoneInfo('Asia/Kolkata'))
+        today = now.date()
 
         # Check existing
         cursor.execute("SELECT check_in_time FROM attendance WHERE user_id=%s AND date=%s",  (user_id, str(today)))
@@ -1941,8 +1942,8 @@ def checkin():
 def checkout():
     """Handle employee check-out with photo and location"""
     user_id = session.get('user_id')
-    today = date.today()
-    now = datetime.now()
+    now = datetime.now(ZoneInfo('Asia/Kolkata'))
+    today = now.date()
     
     
     conn = None
