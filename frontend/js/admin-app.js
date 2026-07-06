@@ -223,8 +223,8 @@ async function openEmployeeProfile(userId, employeeName) {
     else {
       attBody.innerHTML = attList.slice(0, 60).map(r => `<tr>
         <td>${r.date || ''}</td>
-        <td>${r.check_in_time || '--'}</td>
-        <td>${r.check_out_time || '--'}</td>
+        <td>${formatTime(r.check_in_time) || '--'}</td>
+        <td>${formatTime(r.check_out_time) || '--'}</td>
         <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
       </tr>`).join('');
     }
@@ -419,7 +419,7 @@ function showEmployeeOnMap(index) {
     const color = r.geofence_status === 'violation' ? 'red' : 'green';
     const icon = L.divIcon({ className: '', html: `<div style="width:12px;height:12px;background:${color};border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></div>` });
     L.marker([r.check_in_latitude, r.check_in_longitude], { icon })
-      .bindPopup(`<strong>${r.employee_name} (Check-in)</strong><br>${r.date}<br>${r.check_in_time || ''}`)
+      .bindPopup(`<strong>${r.employee_name} (Check-in)</strong><br>${r.date}<br>${formatTime(r.check_in_time) || ''}`)
       .addTo(attendanceMap)
       .openPopup();
     attendanceMap.setView([r.check_in_latitude, r.check_in_longitude], 15);
