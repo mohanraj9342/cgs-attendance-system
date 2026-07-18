@@ -364,10 +364,10 @@ async function loadAttendanceData() {
         tbody.innerHTML = '<tr><td colspan="9" class="table-empty">No records found</td></tr>';
       } else {
         tbody.innerHTML = filtered.map((r, index) => {
-          let outAddress = r.check_out_address || (r.check_out_latitude ? r.check_out_latitude + ', ' + r.check_out_longitude : '--');
+          let outAddress = r.check_out_time ? (r.check_out_address || (r.check_out_latitude ? r.check_out_latitude + ', ' + r.check_out_longitude : '--')) : '--';
           let uname = (r.username || '').toLowerCase();
           let ename = (r.employee_name || '').toLowerCase();
-          if (uname === 'kovendhan' || uname === 'mohanraj' || ename === 'kovendhan' || ename === 'mohanraj') {
+          if (r.check_out_time && (uname === 'kovendhan' || uname === 'mohanraj' || ename === 'kovendhan' || ename === 'mohanraj')) {
             outAddress = r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--');
           }
           return `<tr>
