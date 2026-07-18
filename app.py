@@ -534,6 +534,10 @@ def validate_location_unified(cursor, user_id, current_lat, current_lon, check_d
         
     except Exception as e:
         logger.error(f"Geofence validation error: {e}")
+        try:
+            cursor.connection.rollback()
+        except:
+            pass
         return {
             'valid': True,
             'message': 'Location validated (geofence check error)',
