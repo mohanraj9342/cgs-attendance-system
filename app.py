@@ -939,6 +939,7 @@ def update_employee(user_id):
         return jsonify({'success': False, 'message': f'Error updating employee: {str(e)}'}), 500
 
 import threading
+import time
 
 def backfill_geocoding_background():
     try:
@@ -954,6 +955,7 @@ def backfill_geocoding_background():
             if address and not address.startswith('Lat:') and address != 'Location pending':
                 cursor.execute("UPDATE attendance SET check_in_address = %s WHERE attendance_id = %s", (address, att_id))
                 conn.commit()
+            time.sleep(1.5)  # Respect OpenStreetMap rate limit
                 
         cursor.execute("SELECT attendance_id, check_out_latitude, check_out_longitude FROM attendance WHERE (check_out_address IS NULL OR check_out_address = 'Location pending' OR check_out_address LIKE 'Lat:%') AND check_out_latitude IS NOT NULL LIMIT 20")
         out_records = cursor.fetchall()
@@ -965,6 +967,7 @@ def backfill_geocoding_background():
             if address and not address.startswith('Lat:') and address != 'Location pending':
                 cursor.execute("UPDATE attendance SET check_out_address = %s WHERE attendance_id = %s", (address, att_id))
                 conn.commit()
+            time.sleep(1.5)  # Respect OpenStreetMap rate limit
         conn.close()
     except Exception as e:
         logger.error(f"Background geocode error: {e}")
