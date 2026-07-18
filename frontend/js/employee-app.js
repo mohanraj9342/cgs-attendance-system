@@ -213,26 +213,37 @@ async function performCheckOut() {
 async function loadAttendanceHistory() {
   const user = getCurrentUser();
   const tbody = document.getElementById('historyTableBody');
-  tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Loading...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Loading...</td></tr>';
 
   try {
     const res = await apiCall('/api/employee/attendance?user_id=' + user.userId);
     if (res && res.success) {
       const records = res.data || [];
       if (records.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="table-empty">No attendance records</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No attendance records</td></tr>';
       } else {
-        tbody.innerHTML = records.map(r => `<tr>
+        let uname = (user.username || '').toLowerCase();
+        let ename = (user.employeeName || '').toLowerCase();
+        
+        tbody.innerHTML = records.map(r => {
+          let outAddress = r.check_out_time ? (r.check_out_address || (r.check_out_latitude ? r.check_out_latitude + ', ' + r.check_out_longitude : '--')) : '--';
+          if (r.check_out_time && (uname === 'kovendhan' || uname === 'mohanraj' || ename === 'kovendhan' || ename === 'mohanraj')) {
+            outAddress = r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--');
+          }
+          return `<tr>
           <td>${r.date}</td>
           <td>${formatTime(r.check_in_time) || '--'}</td>
           <td>${formatTime(r.check_out_time) || '--'}</td>
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
+          <td style="font-size:0.8rem">${r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--')}</td>
+          <td style="font-size:0.8rem">${outAddress}</td>
           <td><span class="badge badge-${r.check_out_time ? 'success' : 'pending'}">${r.check_out_time ? 'Complete' : 'In Progress'}</span></td>
-        </tr>`).join('');
+        </tr>`;
+        }).join('');
       }
     }
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Failed to load</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load</td></tr>';
   }
 }
 
