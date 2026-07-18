@@ -2,6 +2,13 @@
  * Common Utilities
  */
 
+// Format address, hiding raw lat/lon strings
+function formatAddress(addr) {
+  if (!addr) return 'Location pending';
+  if (addr.startsWith('Lat:')) return 'Location pending';
+  return addr;
+}
+
 // Get geolocation
 async function getLocation() {
     return new Promise((resolve, reject) => {
