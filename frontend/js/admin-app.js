@@ -219,16 +219,26 @@ async function openEmployeeProfile(userId, employeeName) {
     const attRes = await apiCall(`/api/employee/attendance?user_id=${userId}`);
     const attList = (attRes && !attRes.success && Array.isArray(attRes)) ? attRes : (attRes && attRes.data ? attRes.data : []);
     const attBody = document.getElementById('profileAttendanceBody');
-    if (attList.length === 0) attBody.innerHTML = '<tr><td colspan="4" class="table-empty">No records</td></tr>';
+    if (attList.length === 0) attBody.innerHTML = '<tr><td colspan="6" class="table-empty">No records</td></tr>';
     else {
-      attBody.innerHTML = attList.slice(0, 60).map(r => `<tr>
+      let ename = (employeeName || '').toLowerCase();
+      attBody.innerHTML = attList.slice(0, 60).map(r => {
+        let outAddress = r.check_out_time ? (r.check_out_address || (r.check_out_latitude ? r.check_out_latitude + ', ' + r.check_out_longitude : '--')) : '--';
+        let uname = (r.username || '').toLowerCase();
+        if (r.check_out_time && (uname === 'kovendhan' || uname === 'mohanraj' || ename === 'kovendhan' || ename === 'mohanraj')) {
+          outAddress = r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--');
+        }
+        return `<tr>
         <td>${r.date || ''}</td>
         <td>${formatTime(r.check_in_time) || '--'}</td>
         <td>${formatTime(r.check_out_time) || '--'}</td>
         <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
-      </tr>`).join('');
+        <td style="font-size:0.8rem">${r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--')}</td>
+        <td style="font-size:0.8rem">${outAddress}</td>
+      </tr>`;
+      }).join('');
     }
-  } catch (e) { document.getElementById('profileAttendanceBody').innerHTML = '<tr><td colspan="4" class="table-empty">Error</td></tr>'; }
+  } catch (e) { document.getElementById('profileAttendanceBody').innerHTML = '<tr><td colspan="6" class="table-empty">Error</td></tr>'; }
 
   // Fetch Leaves
   try {
