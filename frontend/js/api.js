@@ -44,6 +44,10 @@ async function apiCall(endpoint, options = {}) {
       
       
       if (!response.ok && response.status === 401) {
+        localStorage.removeItem("userId");
+        localStorage.removeItem("username");
+        localStorage.removeItem("role");
+        localStorage.removeItem("employeeName");
         window.location.href = "/";
         return null;
       }
