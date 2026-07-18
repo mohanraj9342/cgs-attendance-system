@@ -134,7 +134,7 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Employee</th><th>Date</th><th>Check In</th><th>Status</th>
+                    <th>Employee</th><th>Date</th><th>Check In</th><th>Geofence Status</th>
                   </tr>
                 </thead>
                 <tbody id="recentAttendanceBody">
@@ -193,7 +193,7 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Employee</th><th>Date</th><th>Check In</th><th>Check Out</th><th>Duration</th><th>Check In Location</th><th>Check Out Location</th><th>Status</th><th>Actions</th>
+                    <th>Employee</th><th>Date</th><th>Check In</th><th>Check Out</th><th>Duration</th><th>Check In Location</th><th>Check Out Location</th><th>Geofence Status</th><th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="attendanceTableBody">
@@ -333,6 +333,12 @@
               </div>
               <div class="form-row mb-2">
                 <div class="form-group">
+                  <label class="form-label">Assign For Date</label>
+                  <input type="date" class="form-input" id="assignDate">
+                </div>
+              </div>
+              <div class="form-row mb-2">
+                <div class="form-group">
                   <label class="form-label">Mandatory From Time</label>
                   <input type="time" class="form-input" id="assignStartTime" value="09:00">
                 </div>
@@ -351,7 +357,7 @@
             <div class="card-body" style="padding:0; max-height:400px; overflow-y:auto;">
               <table class="data-table" style="margin:0;">
                 <thead>
-                  <tr><th>Employee</th><th>Site</th><th>From</th><th>To</th><th>Status</th><th>Actions</th></tr>
+                  <tr><th>Employee</th><th>Site</th><th>Date</th><th>From</th><th>To</th><th>Status</th><th>Actions</th></tr>
                 </thead>
                 <tbody id="assignmentsTableBody">
                   <tr><td colspan="6" class="table-empty">Loading...</td></tr>

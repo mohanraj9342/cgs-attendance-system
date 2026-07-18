@@ -237,7 +237,7 @@ async function loadAttendanceHistory() {
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td style="font-size:0.8rem">${formatAddress(r.check_in_address)}</td>
           <td style="font-size:0.8rem">${outAddress}</td>
-          <td><span class="badge badge-${r.check_out_time ? 'success' : 'pending'}">${r.check_out_time ? 'Complete' : 'In Progress'}</span></td>
+          <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : r.geofence_status === 'outside_time' ? 'pending' : r.geofence_status === 'unassigned' ? 'secondary' : 'success'}" ${r.geofence_status === 'unassigned' ? 'style="background-color: #6c757d; color: white;"' : ''}>${r.geofence_status === 'violation' ? 'Outside' : r.geofence_status === 'outside_time' ? 'Late' : r.geofence_status === 'unassigned' ? 'Not Assigned' : 'Valid'}</span></td>
         </tr>`;
         }).join('');
       }

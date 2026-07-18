@@ -442,24 +442,25 @@ def validate_location_unified(cursor, user_id, current_lat, current_lon, check_d
     try:
         now = datetime.now(ZoneInfo('Asia/Kolkata'))
         current_time = now.time()
+        today = now.date()
         
-        # Get active geofence assignments for this employee
+        # Get active geofence assignments for this employee for TODAY
         cursor.execute("""
             SELECT ga.assignment_id, ga.start_time, ga.end_time,
                    s.site_name, s.site_lat, s.site_lon, s.site_radius
             FROM geofence_assignments ga
             JOIN sites s ON ga.site_id = s.id
-            WHERE ga.user_id = %s AND ga.is_active = TRUE
-        """, (user_id,))
+            WHERE ga.user_id = %s AND ga.assigned_date = %s AND ga.is_active = TRUE
+        """, (user_id, today))
         assignments = cursor.fetchall()
         
         if not assignments or len(assignments) == 0:
-            # No geofence assigned — allow check-in freely
+            # No geofence assigned for today — allow check-in freely
             return {
                 'valid': True,
                 'message': 'Location validated (no geofence assigned)',
                 'location_type': 'unassigned',
-                'geofence_status': 'valid'
+                'geofence_status': 'unassigned'
             }
         
         # Check each assignment — employee is valid if they match ANY assigned site
@@ -1438,13 +1439,13 @@ def get_geofence_assignments():
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT ga.assignment_id, ga.user_id, ga.site_id, ga.start_time, ga.end_time, ga.is_active,
+            SELECT ga.assignment_id, ga.user_id, ga.site_id, ga.assigned_date, ga.start_time, ga.end_time, ga.is_active,
                    u.employee_name, u.username,
                    s.site_name, s.site_address, s.site_lat, s.site_lon, s.site_radius
             FROM geofence_assignments ga
             JOIN users u ON ga.user_id = u.user_id
             JOIN sites s ON ga.site_id = s.id
-            ORDER BY u.employee_name, s.site_name
+            ORDER BY ga.assigned_date DESC, u.employee_name, s.site_name
         """)
         rows = cursor.fetchall()
         conn.close()
@@ -1453,17 +1454,19 @@ def get_geofence_assignments():
         for r in rows:
             if isinstance(r, dict):
                 item = dict(r)
+                item['assigned_date'] = str(item.get('assigned_date', ''))
                 item['start_time'] = str(item.get('start_time', '')) if item.get('start_time') else '09:00'
                 item['end_time'] = str(item.get('end_time', '')) if item.get('end_time') else '18:00'
             else:
                 item = {
                     'assignment_id': r[0], 'user_id': r[1], 'site_id': r[2],
-                    'start_time': str(r[3]) if r[3] else '09:00',
-                    'end_time': str(r[4]) if r[4] else '18:00',
-                    'is_active': r[5],
-                    'employee_name': r[6], 'username': r[7],
-                    'site_name': r[8], 'site_address': r[9],
-                    'site_lat': r[10], 'site_lon': r[11], 'site_radius': r[12]
+                    'assigned_date': str(r[3]) if r[3] else '',
+                    'start_time': str(r[4]) if r[4] else '09:00',
+                    'end_time': str(r[5]) if r[5] else '18:00',
+                    'is_active': r[6],
+                    'employee_name': r[7], 'username': r[8],
+                    'site_name': r[9], 'site_address': r[10],
+                    'site_lat': r[11], 'site_lon': r[12], 'site_radius': r[13]
                 }
             assignments.append(item)
         
@@ -1480,31 +1483,32 @@ def create_geofence_assignment():
         data = request.get_json()
         user_id = data.get('user_id')
         site_id = data.get('site_id')
+        assigned_date = data.get('assigned_date')
         start_time = data.get('start_time', '09:00')
         end_time = data.get('end_time', '18:00')
         
-        if not user_id or not site_id:
-            return jsonify({'success': False, 'message': 'Employee and site are required'}), 400
+        if not user_id or not site_id or not assigned_date:
+            return jsonify({'success': False, 'message': 'Employee, site, and date are required'}), 400
         
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        # Check if assignment already exists
-        cursor.execute("SELECT assignment_id FROM geofence_assignments WHERE user_id = %s AND site_id = %s", (user_id, site_id))
+        # Check if assignment already exists for this user on this date
+        cursor.execute("SELECT assignment_id FROM geofence_assignments WHERE user_id = %s AND assigned_date = %s", (user_id, assigned_date))
         existing = cursor.fetchone()
         
         if existing:
             # Update existing assignment
             cursor.execute("""
-                UPDATE geofence_assignments SET start_time = %s, end_time = %s, is_active = TRUE, updated_at = CURRENT_TIMESTAMP
-                WHERE user_id = %s AND site_id = %s
-            """, (start_time, end_time, user_id, site_id))
+                UPDATE geofence_assignments SET site_id = %s, start_time = %s, end_time = %s, is_active = TRUE, updated_at = CURRENT_TIMESTAMP
+                WHERE user_id = %s AND assigned_date = %s
+            """, (site_id, start_time, end_time, user_id, assigned_date))
             message = 'Geofence assignment updated successfully!'
         else:
             cursor.execute("""
-                INSERT INTO geofence_assignments (user_id, site_id, start_time, end_time)
-                VALUES (%s, %s, %s, %s)
-            """, (user_id, site_id, start_time, end_time))
+                INSERT INTO geofence_assignments (user_id, site_id, assigned_date, start_time, end_time)
+                VALUES (%s, %s, %s, %s, %s)
+            """, (user_id, site_id, assigned_date, start_time, end_time))
             message = 'Employee assigned to geofence successfully!'
         
         conn.commit()
@@ -3324,12 +3328,13 @@ def init_geofence_assignments_table():
                 assignment_id SERIAL PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
                 site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+                assigned_date DATE NOT NULL,
                 start_time TIME NOT NULL DEFAULT '09:00',
                 end_time TIME NOT NULL DEFAULT '18:00',
                 is_active BOOLEAN DEFAULT TRUE,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE(user_id, site_id)
+                UNIQUE(user_id, assigned_date)
             )
         """)
         conn.commit()

@@ -388,7 +388,7 @@ async function loadAttendanceData() {
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td style="font-size:0.8rem">${formatAddress(r.check_in_address)}</td>
           <td style="font-size:0.8rem">${outAddress}</td>
-          <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : r.geofence_status === 'outside_time' ? 'pending' : 'success'}">${r.geofence_status === 'violation' ? 'Outside' : r.geofence_status === 'outside_time' ? 'Late' : 'Valid'}</span></td>
+          <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : r.geofence_status === 'outside_time' ? 'pending' : r.geofence_status === 'unassigned' ? 'secondary' : 'success'}" ${r.geofence_status === 'unassigned' ? 'style="background-color: #6c757d; color: white;"' : ''}>${r.geofence_status === 'violation' ? 'Outside' : r.geofence_status === 'outside_time' ? 'Late' : r.geofence_status === 'unassigned' ? 'Not Assigned' : 'Valid'}</span></td>
           <td style="position:relative;" class="action-cell">
             <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
             <div id="attMenu_${index}" style="display:none; position:absolute; right:10px; top:100%; background:white; border:1px solid #ddd; box-shadow:0 4px 6px rgba(0,0,0,0.1); border-radius:4px; z-index:1000; padding:5px; min-width:130px; text-align:left;">
@@ -656,14 +656,14 @@ async function saveGeofenceSettings() {
 async function loadGeofenceAssignments() {
   const tbody = document.getElementById('assignmentsTableBody');
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Loading...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Loading...</td></tr>';
   
   try {
     const res = await apiCall('/api/admin/geofence-assignments');
     if (res && res.success) {
       const list = res.data.data || res.data || [];
       if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="table-empty">No assignments yet</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No assignments yet</td></tr>';
       } else {
         tbody.innerHTML = list.map(a => {
           // Format time strings to 12-hour
@@ -676,6 +676,7 @@ async function loadGeofenceAssignments() {
           return `<tr>
             <td>${a.employee_name || 'Unknown'}</td>
             <td>${a.site_name || 'Unknown'}</td>
+            <td>${a.assigned_date || '--'}</td>
             <td>${formatTimeTo12h(fromTime)}</td>
             <td>${formatTimeTo12h(toTime)}</td>
             <td><span class="badge badge-${a.is_active ? 'success' : 'pending'}">${a.is_active ? 'Active' : 'Inactive'}</span></td>
@@ -685,7 +686,7 @@ async function loadGeofenceAssignments() {
       }
     }
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Failed to load</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load</td></tr>';
   }
 }
 
@@ -732,19 +733,21 @@ async function populateAssignmentDropdowns() {
 async function assignEmployeeGeofence() {
   const userId = document.getElementById('assignEmployee').value;
   const siteId = document.getElementById('assignSite').value;
+  const assignDate = document.getElementById('assignDate').value;
   const startTime = document.getElementById('assignStartTime').value;
   const endTime = document.getElementById('assignEndTime').value;
   
-  if (!userId || !siteId) { toast('Please select both an employee and a site', 'error'); return; }
+  if (!userId || !siteId || !assignDate) { toast('Please select an employee, site, and date', 'error'); return; }
   if (!startTime || !endTime) { toast('Please set mandatory timings', 'error'); return; }
   
-  const res = await createGeofenceAssignment(userId, siteId, startTime, endTime);
+  const res = await createGeofenceAssignment(userId, siteId, assignDate, startTime, endTime);
   if (res && res.success) {
     toast(res.data?.message || 'Assignment created', 'success');
     loadGeofenceAssignments();
     // Reset form
     document.getElementById('assignEmployee').value = '';
     document.getElementById('assignSite').value = '';
+    document.getElementById('assignDate').value = '';
   } else {
     toast(res?.data?.message || 'Failed to create assignment', 'error');
   }
