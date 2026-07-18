@@ -311,6 +311,55 @@
               <p class="text-muted">No geofence violations today.</p>
             </div>
           </div>
+
+          <!-- Employee Geofence Assignments -->
+          <div class="card mt-2">
+            <div class="card-header"><h3>Employee Geofence Assignments</h3></div>
+            <div class="card-body">
+              <p class="text-muted mb-2">Assign employees to specific geofence locations with mandatory timings.</p>
+              <div class="form-row mb-2">
+                <div class="form-group">
+                  <label class="form-label">Employee</label>
+                  <select class="form-select" id="assignEmployee">
+                    <option value="">-- Select Employee --</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Site / Location</label>
+                  <select class="form-select" id="assignSite">
+                    <option value="">-- Select Site --</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-row mb-2">
+                <div class="form-group">
+                  <label class="form-label">Mandatory From Time</label>
+                  <input type="time" class="form-input" id="assignStartTime" value="09:00">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Mandatory To Time</label>
+                  <input type="time" class="form-input" id="assignEndTime" value="18:00">
+                </div>
+              </div>
+              <button class="btn btn-primary mt-1" onclick="assignEmployeeGeofence()">Assign Geofence</button>
+            </div>
+          </div>
+
+          <!-- Current Assignments Table -->
+          <div class="card mt-2">
+            <div class="card-header"><h3>Current Assignments</h3></div>
+            <div class="card-body" style="padding:0; max-height:400px; overflow-y:auto;">
+              <table class="data-table" style="margin:0;">
+                <thead>
+                  <tr><th>Employee</th><th>Site</th><th>From</th><th>To</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="assignmentsTableBody">
+                  <tr><td colspan="6" class="table-empty">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
         </div>
 
         <!-- ==================== HOLIDAYS SECTION ==================== -->

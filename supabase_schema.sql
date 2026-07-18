@@ -156,7 +156,20 @@ CREATE TABLE IF NOT EXISTS company_settings (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 11. Create holidays table
+-- 11. Create geofence_assignments table
+CREATE TABLE IF NOT EXISTS geofence_assignments (
+    assignment_id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+    start_time TIME NOT NULL DEFAULT '09:00',
+    end_time TIME NOT NULL DEFAULT '18:00',
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_id, site_id)
+);
+
+-- 12. Create holidays table
 CREATE TABLE IF NOT EXISTS holidays (
     holiday_id SERIAL PRIMARY KEY,
     holiday_name TEXT NOT NULL,

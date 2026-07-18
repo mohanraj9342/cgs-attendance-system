@@ -30,7 +30,7 @@ function showSection(section, btn) {
   if (section === 'attendance') { loadAttendanceData(); initAttendanceMap(); }
   if (section === 'leaves') loadLeaveData();
   if (section === 'wfh') loadWfhData();
-  if (section === 'geofence') { loadGeofenceSettings(); initGeofenceMap(); }
+  if (section === 'geofence') { loadGeofenceSettings(); initGeofenceMap(); loadGeofenceAssignments(); populateAssignmentDropdowns(); }
   if (section === 'holidays') loadHolidayData();
 }
 
@@ -388,7 +388,7 @@ async function loadAttendanceData() {
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td style="font-size:0.8rem">${formatAddress(r.check_in_address)}</td>
           <td style="font-size:0.8rem">${outAddress}</td>
-          <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : 'success'}">${r.geofence_status === 'violation' ? 'Outside' : 'Valid'}</span></td>
+          <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : r.geofence_status === 'outside_time' ? 'pending' : 'success'}">${r.geofence_status === 'violation' ? 'Outside' : r.geofence_status === 'outside_time' ? 'Late' : 'Valid'}</span></td>
           <td style="position:relative;" class="action-cell">
             <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
             <div id="attMenu_${index}" style="display:none; position:absolute; right:10px; top:100%; background:white; border:1px solid #ddd; box-shadow:0 4px 6px rgba(0,0,0,0.1); border-radius:4px; z-index:1000; padding:5px; min-width:130px; text-align:left;">
@@ -648,6 +648,116 @@ async function saveGeofenceSettings() {
     updateGeofencePreview();
   } else {
     toast('Failed to save geofence settings', 'error');
+  }
+}
+
+// ==================== GEOFENCE ASSIGNMENTS ====================
+
+async function loadGeofenceAssignments() {
+  const tbody = document.getElementById('assignmentsTableBody');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Loading...</td></tr>';
+  
+  try {
+    const res = await apiCall('/api/admin/geofence-assignments');
+    if (res && res.success) {
+      const list = res.data.data || res.data || [];
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="table-empty">No assignments yet</td></tr>';
+      } else {
+        tbody.innerHTML = list.map(a => {
+          // Format time strings to 12-hour
+          let fromTime = a.start_time || '09:00';
+          let toTime = a.end_time || '18:00';
+          // Remove seconds if present (e.g. "09:00:00" -> "09:00")
+          fromTime = fromTime.substring(0, 5);
+          toTime = toTime.substring(0, 5);
+          
+          return `<tr>
+            <td>${a.employee_name || 'Unknown'}</td>
+            <td>${a.site_name || 'Unknown'}</td>
+            <td>${formatTimeTo12h(fromTime)}</td>
+            <td>${formatTimeTo12h(toTime)}</td>
+            <td><span class="badge badge-${a.is_active ? 'success' : 'pending'}">${a.is_active ? 'Active' : 'Inactive'}</span></td>
+            <td><button class="btn btn-sm btn-danger" onclick="removeGeofenceAssignment(${a.assignment_id})">Remove</button></td>
+          </tr>`;
+        }).join('');
+      }
+    }
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Failed to load</td></tr>';
+  }
+}
+
+// Helper to convert "09:00" to "09:00 AM"
+function formatTimeTo12h(timeStr) {
+  if (!timeStr) return '--';
+  const parts = timeStr.split(':');
+  let h = parseInt(parts[0]);
+  const m = parts[1] || '00';
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return h + ':' + m + ' ' + ampm;
+}
+
+async function populateAssignmentDropdowns() {
+  // Populate employees dropdown
+  const empSelect = document.getElementById('assignEmployee');
+  const siteSelect = document.getElementById('assignSite');
+  if (!empSelect || !siteSelect) return;
+  
+  try {
+    const empRes = await apiCall('/api/admin/employees');
+    if (empRes && empRes.success) {
+      const employees = empRes.data.data || empRes.data || [];
+      empSelect.innerHTML = '<option value="">-- Select Employee --</option>' +
+        employees.filter(e => e.role === 'employee').map(e => 
+          `<option value="${e.user_id}">${e.employee_name} (${e.username})</option>`
+        ).join('');
+    }
+  } catch (e) { /* ignore */ }
+  
+  try {
+    const siteRes = await apiCall('/api/admin/sites');
+    if (siteRes && siteRes.success) {
+      const sites = siteRes.data.data || siteRes.data || [];
+      siteSelect.innerHTML = '<option value="">-- Select Site --</option>' +
+        sites.filter(s => s.is_active !== false).map(s => 
+          `<option value="${s.id}">${s.site_name} (${s.site_address || ''})</option>`
+        ).join('');
+    }
+  } catch (e) { /* ignore */ }
+}
+
+async function assignEmployeeGeofence() {
+  const userId = document.getElementById('assignEmployee').value;
+  const siteId = document.getElementById('assignSite').value;
+  const startTime = document.getElementById('assignStartTime').value;
+  const endTime = document.getElementById('assignEndTime').value;
+  
+  if (!userId || !siteId) { toast('Please select both an employee and a site', 'error'); return; }
+  if (!startTime || !endTime) { toast('Please set mandatory timings', 'error'); return; }
+  
+  const res = await createGeofenceAssignment(userId, siteId, startTime, endTime);
+  if (res && res.success) {
+    toast(res.data?.message || 'Assignment created', 'success');
+    loadGeofenceAssignments();
+    // Reset form
+    document.getElementById('assignEmployee').value = '';
+    document.getElementById('assignSite').value = '';
+  } else {
+    toast(res?.data?.message || 'Failed to create assignment', 'error');
+  }
+}
+
+async function removeGeofenceAssignment(assignmentId) {
+  if (!confirm('Remove this geofence assignment?')) return;
+  const res = await deleteGeofenceAssignment(assignmentId);
+  if (res && res.success) {
+    toast('Assignment removed', 'success');
+    loadGeofenceAssignments();
+  } else {
+    toast('Failed to remove assignment', 'error');
   }
 }
 

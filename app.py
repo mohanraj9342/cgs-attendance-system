@@ -435,15 +435,110 @@ def get_company_setting(cursor, setting_key):
 
 def validate_location_unified(cursor, user_id, current_lat, current_lon, check_date=None):
     """
-    Demo Mode Geofencing - Always Validates Successfully
-    Location validation bypassed for Railway demo deployment
+    Validate employee's check-in location against their assigned geofence.
+    - If the employee has an active geofence assignment, check distance + time.
+    - If no assignment exists, allow the check-in (no restriction).
     """
-    return {
-        'valid': True,
-        'message': 'Location validated (demo mode)',
-        'location_type': 'demo',
-        'details': 'Geofencing disabled for demo'
-    }
+    try:
+        now = datetime.now(ZoneInfo('Asia/Kolkata'))
+        current_time = now.time()
+        
+        # Get active geofence assignments for this employee
+        cursor.execute("""
+            SELECT ga.assignment_id, ga.start_time, ga.end_time,
+                   s.site_name, s.site_lat, s.site_lon, s.site_radius
+            FROM geofence_assignments ga
+            JOIN sites s ON ga.site_id = s.id
+            WHERE ga.user_id = %s AND ga.is_active = TRUE
+        """, (user_id,))
+        assignments = cursor.fetchall()
+        
+        if not assignments or len(assignments) == 0:
+            # No geofence assigned — allow check-in freely
+            return {
+                'valid': True,
+                'message': 'Location validated (no geofence assigned)',
+                'location_type': 'unassigned',
+                'geofence_status': 'valid'
+            }
+        
+        # Check each assignment — employee is valid if they match ANY assigned site
+        for assignment in assignments:
+            if isinstance(assignment, dict):
+                site_name = assignment.get('site_name', 'Unknown')
+                site_lat = assignment.get('site_lat')
+                site_lon = assignment.get('site_lon')
+                site_radius = assignment.get('site_radius', 200)  # meters
+                start_time = assignment.get('start_time')
+                end_time = assignment.get('end_time')
+            else:
+                site_name = assignment[3]
+                site_lat = assignment[4]
+                site_lon = assignment[5]
+                site_radius = assignment[6] or 200
+                start_time = assignment[1]
+                end_time = assignment[2]
+            
+            # Calculate distance from assigned site
+            distance = haversine(current_lat, current_lon, site_lat, site_lon)
+            if distance is None:
+                continue
+            
+            # Convert start_time / end_time to time objects if they are strings
+            if isinstance(start_time, str):
+                parts = start_time.split(':')
+                from datetime import time as dt_time
+                start_time = dt_time(int(parts[0]), int(parts[1]))
+            if isinstance(end_time, str):
+                parts = end_time.split(':')
+                from datetime import time as dt_time
+                end_time = dt_time(int(parts[0]), int(parts[1]))
+            
+            # Check if within radius (site_radius is in meters)
+            if distance <= float(site_radius):
+                # Within radius — now check timing
+                if start_time and end_time and not (start_time <= current_time <= end_time):
+                    return {
+                        'valid': True,
+                        'message': f'Within {site_name} but outside mandatory time ({start_time.strftime("%I:%M %p")} - {end_time.strftime("%I:%M %p")})',
+                        'location_type': 'assigned',
+                        'geofence_status': 'outside_time',
+                        'site_name': site_name,
+                        'distance': round(distance, 1)
+                    }
+                return {
+                    'valid': True,
+                    'message': f'Location validated at {site_name}',
+                    'location_type': 'assigned',
+                    'geofence_status': 'valid',
+                    'site_name': site_name,
+                    'distance': round(distance, 1)
+                }
+        
+        # Not within any assigned geofence radius
+        site_names = []
+        for a in assignments:
+            if isinstance(a, dict):
+                site_names.append(a.get('site_name', 'Unknown'))
+            else:
+                site_names.append(a[3])
+        
+        return {
+            'valid': True,
+            'message': f'Outside assigned geofence ({", ".join(site_names)}). Check-in recorded with flag.',
+            'location_type': 'outside',
+            'geofence_status': 'violation',
+            'details': f'You are not within the radius of your assigned location(s): {", ".join(site_names)}'
+        }
+        
+    except Exception as e:
+        logger.error(f"Geofence validation error: {e}")
+        return {
+            'valid': True,
+            'message': 'Location validated (geofence check error)',
+            'location_type': 'error',
+            'geofence_status': 'valid'
+        }
 
 
 # ====================== HEALTH CHECK ======================
@@ -1333,6 +1428,108 @@ def toggle_site_status(site_id):
     except Exception as e:
         return jsonify({'success': False, 'message': f'Error updating site status: {str(e)}'}), 500
 
+# ==================== GEOFENCE ASSIGNMENTS ====================
+
+@app.route('/api/admin/geofence-assignments', methods=['GET'])
+@admin_required
+def get_geofence_assignments():
+    """Get all geofence assignments with employee and site details"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT ga.assignment_id, ga.user_id, ga.site_id, ga.start_time, ga.end_time, ga.is_active,
+                   u.employee_name, u.username,
+                   s.site_name, s.site_address, s.site_lat, s.site_lon, s.site_radius
+            FROM geofence_assignments ga
+            JOIN users u ON ga.user_id = u.user_id
+            JOIN sites s ON ga.site_id = s.id
+            ORDER BY u.employee_name, s.site_name
+        """)
+        rows = cursor.fetchall()
+        conn.close()
+        
+        assignments = []
+        for r in rows:
+            if isinstance(r, dict):
+                item = dict(r)
+                item['start_time'] = str(item.get('start_time', '')) if item.get('start_time') else '09:00'
+                item['end_time'] = str(item.get('end_time', '')) if item.get('end_time') else '18:00'
+            else:
+                item = {
+                    'assignment_id': r[0], 'user_id': r[1], 'site_id': r[2],
+                    'start_time': str(r[3]) if r[3] else '09:00',
+                    'end_time': str(r[4]) if r[4] else '18:00',
+                    'is_active': r[5],
+                    'employee_name': r[6], 'username': r[7],
+                    'site_name': r[8], 'site_address': r[9],
+                    'site_lat': r[10], 'site_lon': r[11], 'site_radius': r[12]
+                }
+            assignments.append(item)
+        
+        return jsonify({'success': True, 'data': assignments}), 200
+    except Exception as e:
+        logger.error(f"Get geofence assignments error: {e}")
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+@app.route('/api/admin/geofence-assignments', methods=['POST'])
+@admin_required
+def create_geofence_assignment():
+    """Assign an employee to a geofence site with mandatory timings"""
+    try:
+        data = request.get_json()
+        user_id = data.get('user_id')
+        site_id = data.get('site_id')
+        start_time = data.get('start_time', '09:00')
+        end_time = data.get('end_time', '18:00')
+        
+        if not user_id or not site_id:
+            return jsonify({'success': False, 'message': 'Employee and site are required'}), 400
+        
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        
+        # Check if assignment already exists
+        cursor.execute("SELECT assignment_id FROM geofence_assignments WHERE user_id = %s AND site_id = %s", (user_id, site_id))
+        existing = cursor.fetchone()
+        
+        if existing:
+            # Update existing assignment
+            cursor.execute("""
+                UPDATE geofence_assignments SET start_time = %s, end_time = %s, is_active = TRUE, updated_at = CURRENT_TIMESTAMP
+                WHERE user_id = %s AND site_id = %s
+            """, (start_time, end_time, user_id, site_id))
+            message = 'Geofence assignment updated successfully!'
+        else:
+            cursor.execute("""
+                INSERT INTO geofence_assignments (user_id, site_id, start_time, end_time)
+                VALUES (%s, %s, %s, %s)
+            """, (user_id, site_id, start_time, end_time))
+            message = 'Employee assigned to geofence successfully!'
+        
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True, 'message': message}), 200
+        
+    except Exception as e:
+        logger.error(f"Create geofence assignment error: {e}")
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
+@app.route('/api/admin/geofence-assignments/<int:assignment_id>', methods=['DELETE'])
+@admin_required
+def delete_geofence_assignment(assignment_id):
+    """Remove a geofence assignment"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM geofence_assignments WHERE assignment_id = %s", (assignment_id,))
+        conn.commit()
+        conn.close()
+        return jsonify({'success': True, 'message': 'Assignment removed'}), 200
+    except Exception as e:
+        logger.error(f"Delete geofence assignment error: {e}")
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+
 @app.route('/api/admin/visit-requests', methods=['GET'])
 @admin_required
 def get_visit_requests():
@@ -1897,6 +2094,9 @@ def checkin():
             logger.error(f"[CHECKIN v2] Location Validation Error: {loc_e}")
             return jsonify({'status': 'error', 'message': 'Location validation error. Contact admin.'}), 200
 
+        # Get geofence status from validation
+        geo_status = loc_valid.get('geofence_status', 'valid')
+
         # Save Image (DISABLED - Demo Mode)
         image_filename = None
         # Image saving is disabled in demo mode
@@ -1913,28 +2113,36 @@ def checkin():
         is_compoff = cursor.fetchone()
         attendance_type = 'Comp-Off' if is_compoff else 'Regular'
 
-        # Insert/Update DB (SQLite compatible)
+        # Insert/Update DB
         if existing:
             cursor.execute("""
                 UPDATE attendance SET 
                 check_in_time=%s, check_in_latitude=%s, check_in_longitude=%s, 
-                check_in_address=%s, image_path_checkin=%s, attendance_type=%s
+                check_in_address=%s, image_path_checkin=%s, attendance_type=%s, geofence_status=%s
                 WHERE user_id=%s AND date=%s
-            """,  (str(now), latitude, longitude, address, image_filename, attendance_type, user_id, str(today)))
+            """,  (str(now), latitude, longitude, address, image_filename, attendance_type, geo_status, user_id, str(today)))
         else:
             cursor.execute("""
                 INSERT INTO attendance 
                 (user_id, date, check_in_time, check_in_latitude, check_in_longitude, 
-                 check_in_address, image_path_checkin, attendance_type)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            """,  (user_id, str(today), str(now), latitude, longitude, address, image_filename, attendance_type))
+                 check_in_address, image_path_checkin, attendance_type, geofence_status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,  (user_id, str(today), str(now), latitude, longitude, address, image_filename, attendance_type, geo_status))
         
         conn.commit()
         
+        # Build response message
+        checkin_msg = 'Check-in Successful!'
+        if geo_status == 'violation':
+            checkin_msg += ' ⚠️ ' + loc_valid.get('message', '')
+        elif geo_status == 'outside_time':
+            checkin_msg += ' ⏰ ' + loc_valid.get('message', '')
+        
         return jsonify({
             'status': 'success', 
-            'message': 'Check-in Successful!',
-            'time': now.strftime('%H:%M:%S')
+            'message': checkin_msg,
+            'time': now.strftime('%H:%M:%S'),
+            'geofence_status': geo_status
         }), 200
 
     except Exception as e:
@@ -3105,6 +3313,32 @@ def init_db_leave_balances():
         pass  # placeholder
 # Run self-healing check on startup (runs under Gunicorn and development server)
 init_db_leave_balances()
+
+def init_geofence_assignments_table():
+    """Auto-create geofence_assignments table if it doesn't exist"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS geofence_assignments (
+                assignment_id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+                start_time TIME NOT NULL DEFAULT '09:00',
+                end_time TIME NOT NULL DEFAULT '18:00',
+                is_active BOOLEAN DEFAULT TRUE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(user_id, site_id)
+            )
+        """)
+        conn.commit()
+        conn.close()
+        logger.info("[INIT] geofence_assignments table ensured")
+    except Exception as e:
+        logger.error(f"[INIT] geofence_assignments table error: {e}")
+
+init_geofence_assignments_table()
 
 if __name__ == '__main__':
     

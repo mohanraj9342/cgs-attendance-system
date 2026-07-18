@@ -292,6 +292,21 @@ async function getAttendanceData(userId) {
  * API Namespace Objects (for cleaner code organization)
  */
 
+async function getGeofenceAssignments() {
+  return apiCall('/api/admin/geofence-assignments');
+}
+
+async function createGeofenceAssignment(userId, siteId, startTime, endTime) {
+  return apiCall('/api/admin/geofence-assignments', {
+    method: 'POST',
+    body: JSON.stringify({ user_id: userId, site_id: siteId, start_time: startTime, end_time: endTime })
+  });
+}
+
+async function deleteGeofenceAssignment(assignmentId) {
+  return apiCall('/api/admin/geofence-assignments/' + assignmentId, { method: 'DELETE' });
+}
+
 // Admin API methods
 const AdminAPI = {
   getEmployees,
@@ -311,7 +326,10 @@ const AdminAPI = {
   reviewLeaveRequest,
   getHolidays,
   createHoliday,
-  deleteHoliday
+  deleteHoliday,
+  getGeofenceAssignments,
+  createGeofenceAssignment,
+  deleteGeofenceAssignment
 };
 
 // Employee API methods
