@@ -858,6 +858,17 @@ def backfill_geocoding_background():
             if address and not address.startswith('Lat:') and address != 'Location pending':
                 cursor.execute("UPDATE attendance SET check_in_address = %s WHERE attendance_id = %s", (address, att_id))
                 conn.commit()
+                
+        cursor.execute("SELECT attendance_id, check_out_latitude, check_out_longitude FROM attendance WHERE (check_out_address IS NULL OR check_out_address = 'Location pending' OR check_out_address LIKE 'Lat:%') AND check_out_latitude IS NOT NULL LIMIT 20")
+        out_records = cursor.fetchall()
+        for r in out_records:
+            att_id = r.get('attendance_id') if isinstance(r, dict) else r[0]
+            lat = r.get('check_out_latitude') if isinstance(r, dict) else r[1]
+            lon = r.get('check_out_longitude') if isinstance(r, dict) else r[2]
+            address = get_address_from_coords(lat, lon)
+            if address and not address.startswith('Lat:') and address != 'Location pending':
+                cursor.execute("UPDATE attendance SET check_out_address = %s WHERE attendance_id = %s", (address, att_id))
+                conn.commit()
         conn.close()
     except Exception as e:
         logger.error(f"Background geocode error: {e}")
