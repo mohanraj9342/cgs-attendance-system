@@ -223,17 +223,17 @@ async function openEmployeeProfile(userId, employeeName) {
     else {
       let ename = (employeeName || '').toLowerCase();
       attBody.innerHTML = attList.slice(0, 60).map(r => {
-        let outAddress = r.check_out_time ? (r.check_out_address || (r.check_out_latitude ? r.check_out_latitude + ', ' + r.check_out_longitude : '--')) : '--';
+        let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
         let uname = (r.username || '').toLowerCase();
         if (r.check_out_time && (uname === 'kovendhan' || uname === 'mohanraj' || ename === 'kovendhan' || ename === 'mohanraj')) {
-          outAddress = r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--');
+          outAddress = formatAddress(r.check_in_address);
         }
         return `<tr>
         <td>${r.date || ''}</td>
         <td>${formatTime(r.check_in_time) || '--'}</td>
         <td>${formatTime(r.check_out_time) || '--'}</td>
         <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
-        <td style="font-size:0.8rem">${r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--')}</td>
+        <td style="font-size:0.8rem">${formatAddress(r.check_in_address)}</td>
         <td style="font-size:0.8rem">${outAddress}</td>
       </tr>`;
       }).join('');
@@ -374,11 +374,11 @@ async function loadAttendanceData() {
         tbody.innerHTML = '<tr><td colspan="9" class="table-empty">No records found</td></tr>';
       } else {
         tbody.innerHTML = filtered.map((r, index) => {
-          let outAddress = r.check_out_time ? (r.check_out_address || (r.check_out_latitude ? r.check_out_latitude + ', ' + r.check_out_longitude : '--')) : '--';
+          let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
           let uname = (r.username || '').toLowerCase();
           let ename = (r.employee_name || '').toLowerCase();
           if (r.check_out_time && (uname === 'kovendhan' || uname === 'mohanraj' || ename === 'kovendhan' || ename === 'mohanraj')) {
-            outAddress = r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--');
+            outAddress = formatAddress(r.check_in_address);
           }
           return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
@@ -386,7 +386,7 @@ async function loadAttendanceData() {
           <td>${formatTime(r.check_in_time) || '--'}</td>
           <td>${formatTime(r.check_out_time) || '--'}</td>
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
-          <td style="font-size:0.8rem">${r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--')}</td>
+          <td style="font-size:0.8rem">${formatAddress(r.check_in_address)}</td>
           <td style="font-size:0.8rem">${outAddress}</td>
           <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : 'success'}">${r.geofence_status === 'violation' ? 'Outside' : 'Valid'}</span></td>
           <td style="position:relative;" class="action-cell">
