@@ -886,7 +886,7 @@ def get_attendance():
         
         # Build query
         query = """
-            SELECT a.*, u.employee_name as employee_name 
+            SELECT a.*, u.employee_name as employee_name, u.username as username 
             FROM attendance a 
             JOIN users u ON a.user_id = u.user_id 
             WHERE u.role = 'employee'

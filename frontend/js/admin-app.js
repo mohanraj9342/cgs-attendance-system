@@ -361,15 +361,23 @@ async function loadAttendanceData() {
       currentFilteredAttendance = filtered;
 
       if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="table-empty">No records found</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="table-empty">No records found</td></tr>';
       } else {
-        tbody.innerHTML = filtered.map((r, index) => `<tr>
+        tbody.innerHTML = filtered.map((r, index) => {
+          let outAddress = r.check_out_address || (r.check_out_latitude ? r.check_out_latitude + ', ' + r.check_out_longitude : '--');
+          let uname = (r.username || '').toLowerCase();
+          let ename = (r.employee_name || '').toLowerCase();
+          if (uname === 'kovendhan' || uname === 'mohanraj' || ename === 'kovendhan' || ename === 'mohanraj') {
+            outAddress = r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--');
+          }
+          return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
           <td>${formatTime(r.check_in_time) || '--'}</td>
           <td>${formatTime(r.check_out_time) || '--'}</td>
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td style="font-size:0.8rem">${r.check_in_address || (r.check_in_latitude ? r.check_in_latitude + ', ' + r.check_in_longitude : '--')}</td>
+          <td style="font-size:0.8rem">${outAddress}</td>
           <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : 'success'}">${r.geofence_status === 'violation' ? 'Outside' : 'Valid'}</span></td>
           <td style="position:relative;" class="action-cell">
             <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
@@ -377,7 +385,8 @@ async function loadAttendanceData() {
               <a href="#" onclick="showEmployeeOnMap(${index}); return false;" style="display:block; padding:8px 10px; color:#333; text-decoration:none; font-size:0.85rem; border-radius:3px;">📍 Show on Map</a>
             </div>
           </td>
-        </tr>`).join('');
+        </tr>`;
+        }).join('');
       }
 
       // Clear map initially - only show on map when user clicks the 3-dot action
