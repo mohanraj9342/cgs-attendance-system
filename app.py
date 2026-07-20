@@ -1380,9 +1380,12 @@ def create_site():
             data = request.form.to_dict()
         
         site_name = data.get('site_name', '').strip()
-        site_address = data.get('site_address', '').strip()
-        site_radius = int(data.get('site_radius', 200))
-        site_description = data.get('site_description', '').strip()
+        site_address = data.get('site_address', '').strip() or 'Map Location'
+        try:
+            site_radius = int(data.get('site_radius')) if data.get('site_radius') else 200
+        except (ValueError, TypeError):
+            site_radius = 200
+        site_description = data.get('site_description', '').strip() or 'Geofence Site'
         
         site_lat = data.get('site_lat')
         site_lon = data.get('site_lon')
@@ -1391,7 +1394,7 @@ def create_site():
             return jsonify({'success': False, 'message': 'Site name is required'}), 400
             
         if not site_lat or not site_lon:
-            if not site_address:
+            if not site_address or site_address == 'Map Location':
                 return jsonify({'success': False, 'message': 'Site address or Latitude/Longitude is required'}), 400
             # Geocode the address
             geocode_result = geocode_address(site_address)
@@ -1403,7 +1406,7 @@ def create_site():
             try:
                 site_lat = float(site_lat)
                 site_lon = float(site_lon)
-            except ValueError:
+            except (ValueError, TypeError):
                 return jsonify({'success': False, 'message': 'Invalid latitude or longitude'}), 400
         
         conn = get_db_connection()
@@ -1412,12 +1415,19 @@ def create_site():
         cursor.execute("""
             INSERT INTO sites (site_name, site_address, site_lat, site_lon, site_radius, site_description)
             VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id
         """, (site_name, site_address, site_lat, site_lon, site_radius, site_description))
+        
+        new_site_id = cursor.fetchone()[0]
         
         conn.commit()
         conn.close()
         
-        return jsonify({'success': True, 'message': f'Site "{site_name}" added successfully!'}), 201
+        return jsonify({
+            'success': True, 
+            'message': f'Site "{site_name}" added successfully!',
+            'site_id': new_site_id
+        }), 201
         
     except Exception as e:
         return jsonify({'success': False, 'message': f'Error adding site: {str(e)}'}), 500
