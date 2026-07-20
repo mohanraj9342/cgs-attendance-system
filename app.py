@@ -1386,10 +1386,18 @@ def get_sites():
         logger.error(f"Error loading sites: {e}")
         return jsonify({'success': False, 'message': f'Error loading sites: {str(e)}'}), 500
 
+last_error = "No errors yet"
+
+@app.route('/api/debug-last-error', methods=['GET'])
+def get_debug_last_error():
+    global last_error
+    return jsonify({'last_error': last_error}), 200
+
 @app.route('/api/admin/sites', methods=['POST'])
 @admin_required
 def create_site():
     """Create new site"""
+    global last_error
     try:
         if request.is_json:
             data = request.get_json()
@@ -1449,7 +1457,9 @@ def create_site():
         }), 201
         
     except Exception as e:
-        return jsonify({'success': False, 'message': f'Error adding site: {str(e)}'}), 500
+        last_error = f"Error adding site: {str(e)}"
+        logger.error(last_error)
+        return jsonify({'success': False, 'message': last_error}), 500
 
 @app.route('/api/admin/sites/<int:site_id>/toggle', methods=['POST'])
 @admin_required
