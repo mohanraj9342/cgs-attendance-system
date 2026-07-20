@@ -811,7 +811,15 @@ async function assignEmployeeGeofence() {
   const endTime = document.getElementById('assignEndTime').value;
   
   if (userIds.length === 0) { toast('Please select at least one employee', 'error'); return; }
-  if (!siteName || !lat || !lon) { toast('Please search and select a location on the map, and give it a name', 'error'); return; }
+  
+  if (!siteName || !lat || !lon) {
+    let missing = [];
+    if (!siteName) missing.push("Location Name");
+    if (!lat) missing.push("Latitude (Map Pin)");
+    if (!lon) missing.push("Longitude (Map Pin)");
+    toast('Missing fields: ' + missing.join(', '), 'error');
+    return;
+  }
   if (!assignDate || !startTime || !endTime) { toast('Please set assignment date and mandatory timings', 'error'); return; }
   
   // 1. Create the Site
