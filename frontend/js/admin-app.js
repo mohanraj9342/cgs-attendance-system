@@ -30,7 +30,7 @@ function showSection(section, btn) {
   if (section === 'attendance') { loadAttendanceData(); initAttendanceMap(); }
   if (section === 'leaves') loadLeaveData();
   if (section === 'wfh') loadWfhData();
-  if (section === 'geofence') { loadGeofenceSettings(); initGeofenceMap(); loadGeofenceAssignments(); populateAssignmentDropdowns(); }
+  if (section === 'geofence') { loadGeofenceSettings(); initGeofenceMap(); initSiteMap(); loadGeofenceAssignments(); populateAssignmentDropdowns(); }
   if (section === 'holidays') loadHolidayData();
 }
 
@@ -598,13 +598,87 @@ function updateGeofencePreview() {
   if (geofenceCircle) geofenceMap.removeLayer(geofenceCircle);
   geofenceCircle = L.circle([lat, lon], {
     radius: radius * 1000,
-    color: '#6c5ce7',
-    fillColor: '#6c5ce7',
-    fillOpacity: 0.15,
-    weight: 2
+    color: 'blue',
+    fillColor: '#3388ff',
+    fillOpacity: 0.2
   }).addTo(geofenceMap);
-  geofenceMap.setView([lat, lon], 15);
+  geofenceMap.setView([lat, lon], 14);
 }
+
+// ==================== SITE CREATION MAP ====================
+let siteCreationMap, siteMarker, siteCircle;
+
+function initSiteMap() {
+  if (siteCreationMap) return;
+  setTimeout(() => {
+    siteCreationMap = L.map('siteCreationMap').setView([13.0827, 80.2707], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(siteCreationMap);
+    
+    // Initial marker
+    siteMarker = L.marker([13.0827, 80.2707], { draggable: true }).addTo(siteCreationMap);
+    siteMarker.on('dragend', function(e) {
+      const latlng = siteMarker.getLatLng();
+      document.getElementById('newSiteLat').value = latlng.lat.toFixed(6);
+      document.getElementById('newSiteLon').value = latlng.lng.toFixed(6);
+      updateSiteCreationRadius();
+    });
+    
+    siteCreationMap.on('click', function(e) {
+      siteMarker.setLatLng(e.latlng);
+      document.getElementById('newSiteLat').value = e.latlng.lat.toFixed(6);
+      document.getElementById('newSiteLon').value = e.latlng.lng.toFixed(6);
+      updateSiteCreationRadius();
+    });
+    
+    document.getElementById('newSiteLat').value = "13.082700";
+    document.getElementById('newSiteLon').value = "80.270700";
+    updateSiteCreationRadius();
+  }, 100);
+}
+
+function updateSiteCreationRadius() {
+  const radius = parseFloat(document.getElementById('newSiteRadius').value) || 200;
+  const lat = parseFloat(document.getElementById('newSiteLat').value);
+  const lon = parseFloat(document.getElementById('newSiteLon').value);
+  
+  if (!lat || !lon || !siteCreationMap) return;
+  
+  if (siteCircle) siteCreationMap.removeLayer(siteCircle);
+  siteCircle = L.circle([lat, lon], {
+    radius: radius,
+    color: 'green',
+    fillColor: '#28a745',
+    fillOpacity: 0.3
+  }).addTo(siteCreationMap);
+}
+
+async function searchCityForSite() {
+  const query = document.getElementById('citySearchInput').value;
+  if (!query) { toast('Please enter a city or location', 'error'); return; }
+  
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`);
+    const data = await res.json();
+    if (data && data.length > 0) {
+      const lat = parseFloat(data[0].lat);
+      const lon = parseFloat(data[0].lon);
+      siteCreationMap.setView([lat, lon], 13);
+      siteMarker.setLatLng([lat, lon]);
+      document.getElementById('newSiteLat').value = lat.toFixed(6);
+      document.getElementById('newSiteLon').value = lon.toFixed(6);
+      updateSiteCreationRadius();
+      toast('Location found! You can drag the pin to refine.', 'success');
+    } else {
+      toast('Location not found', 'error');
+    }
+  } catch (err) {
+    toast('Error searching location', 'error');
+  }
+}
+
+
 
 async function loadGeofenceSettings() {
   try {
@@ -711,10 +785,17 @@ async function populateAssignmentDropdowns() {
     const empRes = await apiCall('/api/admin/employees');
     if (empRes && empRes.success) {
       const employees = empRes.data.data || empRes.data || [];
-      const empSelect = document.getElementById('assignEmployee');
-      empSelect.innerHTML = employees.filter(e => e.role === 'employee').map(e => 
-          `<option value="${e.user_id}">${e.employee_name || e.username} (${e.username})</option>`
-        ).join('');
+      const empContainer = document.getElementById('assignEmployeeCheckboxes');
+      if (empContainer) {
+        empContainer.innerHTML = employees.filter(e => e.role === 'employee').map(e => `
+          <div style="margin-bottom: 5px;">
+            <label style="cursor: pointer; display: flex; align-items: center; gap: 8px;">
+              <input type="checkbox" value="${e.user_id}" style="width: 16px; height: 16px;">
+              <span>${e.employee_name || e.username} (${e.username})</span>
+            </label>
+          </div>
+        `).join('');
+      }
     }
   } catch (e) { /* ignore */ }
   
@@ -792,8 +873,8 @@ async function deleteSite(id) {
 }
 
 async function assignEmployeeGeofence() {
-  const empSelect = document.getElementById('assignEmployee');
-  const userIds = Array.from(empSelect.selectedOptions).map(opt => opt.value).filter(val => val !== '');
+  const checkboxes = document.querySelectorAll('#assignEmployeeCheckboxes input[type="checkbox"]:checked');
+  const userIds = Array.from(checkboxes).map(cb => cb.value);
   const siteId = document.getElementById('assignSite').value;
   const assignDate = document.getElementById('assignDate').value;
   const startTime = document.getElementById('assignStartTime').value;
@@ -819,7 +900,8 @@ async function assignEmployeeGeofence() {
   if (successCount > 0) {
     toast(`Successfully assigned ${successCount} employee(s)`, 'success');
     loadGeofenceAssignments();
-    empSelect.selectedIndex = -1; // clear selection
+    // clear selection
+    document.querySelectorAll('#assignEmployeeCheckboxes input[type="checkbox"]').forEach(cb => cb.checked = false);
     document.getElementById('assignSite').value = '';
     document.getElementById('assignDate').value = '';
   }
