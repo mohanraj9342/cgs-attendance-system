@@ -312,6 +312,46 @@
             </div>
           </div>
 
+          <!-- Site Management -->
+          <div class="card mt-2">
+            <div class="card-header"><h3>Site / Location Management</h3></div>
+            <div class="card-body">
+              <p class="text-muted mb-2">Create multiple sites/locations to assign employees to.</p>
+              <div class="form-row mb-2">
+                <div class="form-group">
+                  <label class="form-label">Site Name</label>
+                  <input type="text" class="form-input" id="newSiteName" placeholder="e.g. Branch A">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Radius (meters)</label>
+                  <input type="number" step="1" class="form-input" id="newSiteRadius" placeholder="e.g. 200">
+                </div>
+              </div>
+              <div class="form-row mb-2">
+                <div class="form-group">
+                  <label class="form-label">Latitude</label>
+                  <input type="number" step="any" class="form-input" id="newSiteLat" placeholder="e.g. 13.0827">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Longitude</label>
+                  <input type="number" step="any" class="form-input" id="newSiteLon" placeholder="e.g. 80.2707">
+                </div>
+              </div>
+              <button class="btn btn-primary mt-1" onclick="createSite()">Add Site</button>
+              
+              <div style="overflow-x:auto; margin-top:20px;">
+                <table class="data-table">
+                  <thead>
+                    <tr><th>Site Name</th><th>Radius</th><th>Lat / Lon</th><th>Actions</th></tr>
+                  </thead>
+                  <tbody id="sitesTableBody">
+                    <tr><td colspan="4" class="table-empty">Loading sites...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
           <!-- Employee Geofence Assignments -->
           <div class="card mt-2">
             <div class="card-header"><h3>Employee Geofence Assignments</h3></div>
@@ -320,9 +360,9 @@
               <div class="form-row mb-2">
                 <div class="form-group">
                   <label class="form-label">Employee</label>
-                  <select class="form-select" id="assignEmployee">
-                    <option value="">-- Select Employee --</option>
+                  <select class="form-select" id="assignEmployee" multiple style="height: 120px;">
                   </select>
+                  <small class="text-muted">Hold Ctrl (Windows) or Cmd (Mac) to select multiple employees.</small>
                 </div>
                 <div class="form-group">
                   <label class="form-label">Site / Location</label>

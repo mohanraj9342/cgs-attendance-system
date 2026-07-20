@@ -711,45 +711,117 @@ async function populateAssignmentDropdowns() {
     const empRes = await apiCall('/api/admin/employees');
     if (empRes && empRes.success) {
       const employees = empRes.data.data || empRes.data || [];
-      empSelect.innerHTML = '<option value="">-- Select Employee --</option>' +
-        employees.filter(e => e.role === 'employee').map(e => 
-          `<option value="${e.user_id}">${e.employee_name} (${e.username})</option>`
+      const empSelect = document.getElementById('assignEmployee');
+      empSelect.innerHTML = employees.filter(e => e.role === 'employee').map(e => 
+          `<option value="${e.user_id}">${e.employee_name || e.username} (${e.username})</option>`
         ).join('');
     }
   } catch (e) { /* ignore */ }
   
+  await loadSites();
+}
+
+async function loadSites() {
   try {
     const siteRes = await apiCall('/api/admin/sites');
     if (siteRes && siteRes.success) {
       const sites = siteRes.data.data || siteRes.data || [];
-      siteSelect.innerHTML = '<option value="">-- Select Site --</option>' +
-        sites.filter(s => s.is_active !== false).map(s => 
-          `<option value="${s.id}">${s.site_name} (${s.site_address || ''})</option>`
-        ).join('');
+      const siteSelect = document.getElementById('assignSite');
+      if (siteSelect) {
+        siteSelect.innerHTML = '<option value="">-- Select Site --</option>' +
+          sites.filter(s => s.is_active !== false).map(s => 
+            `<option value="${s.id}">${s.site_name} ${s.site_address ? `(${s.site_address})` : ''}</option>`
+          ).join('');
+      }
+      
+      const sitesTable = document.getElementById('sitesTableBody');
+      if (sitesTable) {
+        if (sites.length === 0) {
+          sitesTable.innerHTML = '<tr><td colspan="4" class="table-empty">No sites found</td></tr>';
+        } else {
+          sitesTable.innerHTML = sites.map(s => `
+            <tr>
+              <td>${s.site_name}</td>
+              <td>${s.site_radius || 200}m</td>
+              <td>${s.site_lat}, ${s.site_lon}</td>
+              <td>
+                <button class="btn btn-sm btn-outline" style="color:red; border-color:red;" onclick="deleteSite(${s.id})">Delete</button>
+              </td>
+            </tr>
+          `).join('');
+        }
+      }
     }
   } catch (e) { /* ignore */ }
 }
 
+async function createSite() {
+  const name = document.getElementById('newSiteName').value;
+  const radius = document.getElementById('newSiteRadius').value;
+  const lat = document.getElementById('newSiteLat').value;
+  const lon = document.getElementById('newSiteLon').value;
+  
+  if (!name || !lat || !lon) { toast('Please fill in Site Name, Latitude, and Longitude', 'error'); return; }
+  
+  const res = await apiCall('/api/admin/sites', {
+    method: 'POST',
+    body: JSON.stringify({ site_name: name, site_radius: radius, site_lat: lat, site_lon: lon })
+  });
+  
+  if (res && res.success) {
+    toast('Site created successfully', 'success');
+    document.getElementById('newSiteName').value = '';
+    document.getElementById('newSiteRadius').value = '';
+    document.getElementById('newSiteLat').value = '';
+    document.getElementById('newSiteLon').value = '';
+    loadSites();
+  } else {
+    toast(res?.data?.message || 'Failed to create site', 'error');
+  }
+}
+
+async function deleteSite(id) {
+  if (!confirm('Are you sure you want to delete/deactivate this site?')) return;
+  const res = await apiCall(`/api/admin/sites/${id}/toggle`, { method: 'POST' });
+  if (res && res.success) {
+    toast('Site removed', 'success');
+    loadSites();
+  } else {
+    toast('Failed to remove site', 'error');
+  }
+}
+
 async function assignEmployeeGeofence() {
-  const userId = document.getElementById('assignEmployee').value;
+  const empSelect = document.getElementById('assignEmployee');
+  const userIds = Array.from(empSelect.selectedOptions).map(opt => opt.value).filter(val => val !== '');
   const siteId = document.getElementById('assignSite').value;
   const assignDate = document.getElementById('assignDate').value;
   const startTime = document.getElementById('assignStartTime').value;
   const endTime = document.getElementById('assignEndTime').value;
   
-  if (!userId || !siteId || !assignDate) { toast('Please select an employee, site, and date', 'error'); return; }
+  if (userIds.length === 0 || !siteId || !assignDate) { toast('Please select at least one employee, site, and date', 'error'); return; }
   if (!startTime || !endTime) { toast('Please set mandatory timings', 'error'); return; }
   
-  const res = await createGeofenceAssignment(userId, siteId, assignDate, startTime, endTime);
-  if (res && res.success) {
-    toast(res.data?.message || 'Assignment created', 'success');
+  // Submit for all selected users
+  let successCount = 0;
+  let failCount = 0;
+  
+  for (const userId of userIds) {
+    const res = await createGeofenceAssignment(userId, siteId, assignDate, startTime, endTime);
+    if (res && res.success) {
+      successCount++;
+    } else {
+      failCount++;
+      toast(`Failed for a user: ${res?.data?.message || 'Error'}`, 'error');
+    }
+  }
+  
+  if (successCount > 0) {
+    toast(`Successfully assigned ${successCount} employee(s)`, 'success');
     loadGeofenceAssignments();
-    // Reset form
-    document.getElementById('assignEmployee').value = '';
+    empSelect.selectedIndex = -1; // clear selection
     document.getElementById('assignSite').value = '';
     document.getElementById('assignDate').value = '';
-  } else {
-    toast(res?.data?.message || 'Failed to create assignment', 'error');
   }
 }
 
