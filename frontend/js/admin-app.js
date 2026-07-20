@@ -821,7 +821,8 @@ async function assignEmployeeGeofence() {
   });
   
   if (!siteRes || !siteRes.success || !siteRes.data || !siteRes.data.site_id) {
-    toast('Failed to create the location site on the server', 'error');
+    const errorMsg = siteRes?.data?.message || 'Failed to create the location site on the server';
+    toast(errorMsg, 'error');
     return;
   }
   
