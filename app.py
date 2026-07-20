@@ -1333,6 +1333,18 @@ def update_admin_settings():
     except Exception as e:
         return jsonify({'success': False, 'message': f'Error updating settings: {str(e)}'}), 500
 
+@app.route('/api/inspect-sites-schema', methods=['GET'])
+def inspect_sites_schema():
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'sites'")
+        cols = cursor.fetchall()
+        conn.close()
+        return jsonify({'success': True, 'columns': [dict(c) if isinstance(c, dict) else c for c in cols]}), 200
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
 @app.route('/api/admin/sites', methods=['GET'])
 @admin_required
 def get_sites():
