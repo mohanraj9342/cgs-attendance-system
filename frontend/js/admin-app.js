@@ -30,7 +30,7 @@ function showSection(section, btn) {
   if (section === 'attendance') { loadAttendanceData(); initAttendanceMap(); }
   if (section === 'leaves') loadLeaveData();
   if (section === 'wfh') loadWfhData();
-  if (section === 'geofence') { loadGeofenceSettings(); initGeofenceMap(); initSiteMap(); loadGeofenceAssignments(); populateAssignmentDropdowns(); }
+  if (section === 'geofence') { initSiteMap(); loadGeofenceAssignments(); populateAssignmentDropdowns(); }
   if (section === 'holidays') loadHolidayData();
 }
 
@@ -573,37 +573,7 @@ async function reviewWfh(id, action) {
   }
 }
 
-// ==================== GEOFENCE ====================
-function initGeofenceMap() {
-  if (geofenceMap) return;
-  setTimeout(() => {
-    geofenceMap = L.map('geofenceMap').setView([13.0827, 80.2707], 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(geofenceMap);
-    geofenceMap.on('click', function(e) {
-      document.getElementById('geoLat').value = e.latlng.lat.toFixed(6);
-      document.getElementById('geoLon').value = e.latlng.lng.toFixed(6);
-      updateGeofencePreview();
-    });
-  }, 100);
-}
 
-function updateGeofencePreview() {
-  const lat = parseFloat(document.getElementById('geoLat').value);
-  const lon = parseFloat(document.getElementById('geoLon').value);
-  const radius = parseFloat(document.getElementById('geoRadius').value) || 0.5;
-  if (!lat || !lon || !geofenceMap) return;
-
-  if (geofenceCircle) geofenceMap.removeLayer(geofenceCircle);
-  geofenceCircle = L.circle([lat, lon], {
-    radius: radius * 1000,
-    color: 'blue',
-    fillColor: '#3388ff',
-    fillOpacity: 0.2
-  }).addTo(geofenceMap);
-  geofenceMap.setView([lat, lon], 14);
-}
 
 // ==================== SITE CREATION MAP ====================
 let siteCreationMap, siteMarker, siteCircle;
@@ -680,50 +650,7 @@ async function searchCityForSite() {
 
 
 
-async function loadGeofenceSettings() {
-  try {
-    const res = await apiCall('/api/admin/settings');
-    if (res && res.success) {
-      const settings = res.data.data || res.data || [];
-      const findSetting = (key) => {
-        if (Array.isArray(settings)) {
-          const s = settings.find(s => s.setting_key === key);
-          return s ? s.setting_value : null;
-        }
-        return settings[key] || null;
-      };
-      const lat = findSetting('office_latitude');
-      const lon = findSetting('office_longitude');
-      const rad = findSetting('geofence_radius_km');
-      if (lat) document.getElementById('geoLat').value = lat;
-      if (lon) document.getElementById('geoLon').value = lon;
-      if (rad) document.getElementById('geoRadius').value = rad;
-      if (lat && lon) setTimeout(updateGeofencePreview, 200);
-    }
-  } catch (err) { /* ignore */ }
-}
 
-async function saveGeofenceSettings() {
-  const lat = document.getElementById('geoLat').value;
-  const lon = document.getElementById('geoLon').value;
-  const radius = document.getElementById('geoRadius').value;
-  if (!lat || !lon || !radius) { toast('Please fill all geofence fields', 'error'); return; }
-
-  const res = await apiCall('/api/admin/settings', {
-    method: 'PUT',
-    body: JSON.stringify({
-      office_latitude: lat,
-      office_longitude: lon,
-      geofence_radius_km: radius
-    })
-  });
-  if (res && res.success) {
-    toast('Geofence settings saved', 'success');
-    updateGeofencePreview();
-  } else {
-    toast('Failed to save geofence settings', 'error');
-  }
-}
 
 // ==================== GEOFENCE ASSIGNMENTS ====================
 
@@ -776,10 +703,8 @@ function formatTimeTo12h(timeStr) {
 }
 
 async function populateAssignmentDropdowns() {
-  // Populate employees dropdown
-  const empSelect = document.getElementById('assignEmployee');
-  const siteSelect = document.getElementById('assignSite');
-  if (!empSelect || !siteSelect) return;
+  const empContainer = document.getElementById('assignEmployeeCheckboxes');
+  if (!empContainer) return;
   
   try {
     const empRes = await apiCall('/api/admin/employees');
