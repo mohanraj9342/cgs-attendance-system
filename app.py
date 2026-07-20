@@ -1431,21 +1431,32 @@ def create_site():
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        cursor.execute("""
-            INSERT INTO sites (site_name, latitude, longitude, radius_km, status)
-            VALUES (%s, %s, %s, %s, %s)
-            RETURNING site_id
-        """, (site_name, site_lat, site_lon, radius_km, 'active'))
+        # Check if site name already exists to avoid unique constraint violations
+        cursor.execute("SELECT site_id FROM sites WHERE site_name = %s", (site_name,))
+        existing = cursor.fetchone()
         
-        row = cursor.fetchone()
-        new_site_id = row['site_id'] if isinstance(row, dict) else row[0]
+        if existing:
+            new_site_id = existing['site_id'] if isinstance(existing, dict) else existing[0]
+            cursor.execute("""
+                UPDATE sites 
+                SET latitude = %s, longitude = %s, radius_km = %s, status = 'active'
+                WHERE site_id = %s
+            """, (site_lat, site_lon, radius_km, new_site_id))
+        else:
+            cursor.execute("""
+                INSERT INTO sites (site_name, latitude, longitude, radius_km, status)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING site_id
+            """, (site_name, site_lat, site_lon, radius_km, 'active'))
+            row = cursor.fetchone()
+            new_site_id = row['site_id'] if isinstance(row, dict) else row[0]
         
         conn.commit()
         conn.close()
         
         return jsonify({
             'success': True, 
-            'message': f'Site "{site_name}" added successfully!',
+            'message': f'Site "{site_name}" updated/added successfully!',
             'site_id': new_site_id
         }), 201
         
