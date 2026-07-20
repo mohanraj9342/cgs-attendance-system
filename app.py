@@ -447,9 +447,9 @@ def validate_location_unified(cursor, user_id, current_lat, current_lon, check_d
         # Get active geofence assignments for this employee for TODAY
         cursor.execute("""
             SELECT ga.assignment_id, ga.start_time, ga.end_time,
-                   s.site_name, s.site_lat, s.site_lon, s.site_radius
+                   s.site_name, s.latitude, s.longitude, s.radius_km
             FROM geofence_assignments ga
-            JOIN sites s ON ga.site_id = s.id
+            JOIN sites s ON ga.site_id = s.site_id
             WHERE ga.user_id = %s AND ga.assigned_date = %s AND ga.is_active = TRUE
         """, (user_id, today))
         assignments = cursor.fetchall()
@@ -467,16 +467,16 @@ def validate_location_unified(cursor, user_id, current_lat, current_lon, check_d
         for assignment in assignments:
             if isinstance(assignment, dict):
                 site_name = assignment.get('site_name', 'Unknown')
-                site_lat = assignment.get('site_lat')
-                site_lon = assignment.get('site_lon')
-                site_radius = assignment.get('site_radius', 200)  # meters
+                site_lat = assignment.get('latitude')
+                site_lon = assignment.get('longitude')
+                site_radius = (assignment.get('radius_km', 0.2) or 0.2) * 1000  # meters
                 start_time = assignment.get('start_time')
                 end_time = assignment.get('end_time')
             else:
                 site_name = assignment[3]
                 site_lat = assignment[4]
                 site_lon = assignment[5]
-                site_radius = assignment[6] or 200
+                site_radius = (assignment[6] or 0.2) * 1000  # meters
                 start_time = assignment[1]
                 end_time = assignment[2]
             
@@ -1333,18 +1333,6 @@ def update_admin_settings():
     except Exception as e:
         return jsonify({'success': False, 'message': f'Error updating settings: {str(e)}'}), 500
 
-@app.route('/api/inspect-sites-schema', methods=['GET'])
-def inspect_sites_schema():
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'sites'")
-        cols = cursor.fetchall()
-        conn.close()
-        return jsonify({'success': True, 'columns': [dict(c) if isinstance(c, dict) else c for c in cols]}), 200
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
-
 @app.route('/api/admin/sites', methods=['GET'])
 @admin_required
 def get_sites():
@@ -1353,32 +1341,49 @@ def get_sites():
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT s.id, s.site_name, s.site_address, s.site_lat, s.site_lon, s.site_radius, s.site_description, s.is_active,
-                   COUNT(sv.id) as total_visits,
+            SELECT s.site_id, s.site_name, s.latitude, s.longitude, s.radius_km, s.status,
+                   COUNT(sv.visit_id) as total_visits,
                    SUM(CASE WHEN sv.status IN ('Pending', 'pending') THEN 1 ELSE 0 END) as pending_visits
             FROM sites s
-            LEFT JOIN site_visits sv ON s.id = sv.site_id
-            GROUP BY s.id, s.site_name, s.site_address, s.site_lat, s.site_lon, s.site_radius, s.site_description, s.is_active
+            LEFT JOIN site_visits sv ON s.site_id = sv.site_id
+            GROUP BY s.site_id, s.site_name, s.latitude, s.longitude, s.radius_km, s.status
             ORDER BY s.site_name
         """)
         sites = cursor.fetchall()
         conn.close()
         
-        sites_list = [dict(site) if isinstance(site, dict) else {
-            'id': site[0],
-            'site_name': site[1],
-            'site_address': site[2],
-            'site_lat': site[3],
-            'site_lon': site[4],
-            'site_radius': site[5],
-            'site_description': site[6],
-            'is_active': site[7],
-            'total_visits': site[8],
-            'pending_visits': site[9]
-        } for site in sites]
+        sites_list = []
+        for site in sites:
+            if isinstance(site, dict):
+                sites_list.append({
+                    'id': site.get('site_id'),
+                    'site_name': site.get('site_name'),
+                    'site_address': 'Map Location',
+                    'site_lat': site.get('latitude'),
+                    'site_lon': site.get('longitude'),
+                    'site_radius': (site.get('radius_km', 0.2) or 0.2) * 1000,
+                    'site_description': 'Geofence Site',
+                    'is_active': site.get('status') == 'active',
+                    'total_visits': site.get('total_visits', 0),
+                    'pending_visits': site.get('pending_visits', 0)
+                })
+            else:
+                sites_list.append({
+                    'id': site[0],
+                    'site_name': site[1],
+                    'site_address': 'Map Location',
+                    'site_lat': site[2],
+                    'site_lon': site[3],
+                    'site_radius': (site[4] or 0.2) * 1000,
+                    'site_description': 'Geofence Site',
+                    'is_active': site[5] == 'active',
+                    'total_visits': site[6],
+                    'pending_visits': site[7]
+                })
         
         return jsonify({'success': True, 'data': sites_list}), 200
     except Exception as e:
+        logger.error(f"Error loading sites: {e}")
         return jsonify({'success': False, 'message': f'Error loading sites: {str(e)}'}), 500
 
 @app.route('/api/admin/sites', methods=['POST'])
@@ -1397,8 +1402,7 @@ def create_site():
             site_radius = int(data.get('site_radius')) if data.get('site_radius') else 200
         except (ValueError, TypeError):
             site_radius = 200
-        site_description = data.get('site_description', '').strip() or 'Geofence Site'
-        
+            
         site_lat = data.get('site_lat')
         site_lon = data.get('site_lon')
         
@@ -1421,14 +1425,17 @@ def create_site():
             except (ValueError, TypeError):
                 return jsonify({'success': False, 'message': 'Invalid latitude or longitude'}), 400
         
+        # Convert radius to km
+        radius_km = float(site_radius) / 1000.0
+        
         conn = get_db_connection()
         cursor = conn.cursor()
         
         cursor.execute("""
-            INSERT INTO sites (site_name, site_address, site_lat, site_lon, site_radius, site_description)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            RETURNING id
-        """, (site_name, site_address, site_lat, site_lon, site_radius, site_description))
+            INSERT INTO sites (site_name, latitude, longitude, radius_km, status)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING site_id
+        """, (site_name, site_lat, site_lon, radius_km, 'active'))
         
         new_site_id = cursor.fetchone()[0]
         
@@ -1452,17 +1459,17 @@ def toggle_site_status(site_id):
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        cursor.execute("SELECT is_active FROM sites WHERE id = %s", (site_id,))
+        cursor.execute("SELECT status FROM sites WHERE site_id = %s", (site_id,))
         site = cursor.fetchone()
         
         if not site:
             conn.close()
             return jsonify({'success': False, 'message': 'Site not found'}), 404
         
-        current_status = site[0] if isinstance(site, tuple) else site.get('is_active')
-        new_status = not current_status
+        current_status = site[0] if isinstance(site, tuple) else site.get('status')
+        new_status = 'inactive' if current_status == 'active' else 'active'
         
-        cursor.execute("UPDATE sites SET is_active = %s WHERE id = %s", (new_status, site_id))
+        cursor.execute("UPDATE sites SET status = %s WHERE site_id = %s", (new_status, site_id))
         conn.commit()
         conn.close()
         
@@ -1484,10 +1491,10 @@ def get_geofence_assignments():
         cursor.execute("""
             SELECT ga.assignment_id, ga.user_id, ga.site_id, ga.assigned_date, ga.start_time, ga.end_time, ga.is_active,
                    u.employee_name, u.username,
-                   s.site_name, s.site_address, s.site_lat, s.site_lon, s.site_radius
+                   s.site_name, s.latitude, s.longitude, s.radius_km
             FROM geofence_assignments ga
             JOIN users u ON ga.user_id = u.user_id
-            JOIN sites s ON ga.site_id = s.id
+            JOIN sites s ON ga.site_id = s.site_id
             ORDER BY ga.assigned_date DESC, u.employee_name, s.site_name
         """)
         rows = cursor.fetchall()
@@ -1500,6 +1507,11 @@ def get_geofence_assignments():
                 item['assigned_date'] = str(item.get('assigned_date', ''))
                 item['start_time'] = str(item.get('start_time', '')) if item.get('start_time') else '09:00'
                 item['end_time'] = str(item.get('end_time', '')) if item.get('end_time') else '18:00'
+                # Map columns
+                item['site_lat'] = item.pop('latitude', None)
+                item['site_lon'] = item.pop('longitude', None)
+                item['site_radius'] = (item.pop('radius_km', 0.2) or 0.2) * 1000
+                item['site_address'] = 'Map Location'
             else:
                 item = {
                     'assignment_id': r[0], 'user_id': r[1], 'site_id': r[2],
@@ -1508,8 +1520,9 @@ def get_geofence_assignments():
                     'end_time': str(r[5]) if r[5] else '18:00',
                     'is_active': r[6],
                     'employee_name': r[7], 'username': r[8],
-                    'site_name': r[9], 'site_address': r[10],
-                    'site_lat': r[11], 'site_lon': r[12], 'site_radius': r[13]
+                    'site_name': r[9],
+                    'site_address': 'Map Location',
+                    'site_lat': r[10], 'site_lon': r[11], 'site_radius': (r[12] or 0.2) * 1000
                 }
             assignments.append(item)
         
@@ -1736,14 +1749,14 @@ def get_employee_visit_requests():
         cursor = conn.cursor()
         
         # Get active sites
-        cursor.execute("SELECT * FROM sites WHERE is_active = true ORDER BY site_name")
+        cursor.execute("SELECT site_id, site_name, latitude, longitude, radius_km, status FROM sites WHERE status = 'active' ORDER BY site_name")
         sites = cursor.fetchall()
         
         # Get user's pending/approved requests
         cursor.execute("""
-            SELECT sv.*, s.site_name, s.site_address
+            SELECT sv.*, s.site_name
             FROM site_visits sv
-            JOIN sites s ON sv.site_id = s.id
+            JOIN sites s ON sv.site_id = s.site_id
             WHERE sv.user_id = %s 
             AND sv.visit_date >= CURRENT_DATE
             ORDER BY sv.visit_date DESC
@@ -1752,16 +1765,30 @@ def get_employee_visit_requests():
         
         conn.close()
         
-        sites_list = [dict(s) if isinstance(s, dict) else {
-            'id': s[0],
-            'site_name': s[1],
-            'site_address': s[2],
-            'site_lat': s[3],
-            'site_lon': s[4],
-            'site_radius': s[5],
-            'site_description': s[6],
-            'is_active': s[7]
-        } for s in sites]
+        sites_list = []
+        for s in sites:
+            if isinstance(s, dict):
+                sites_list.append({
+                    'id': s.get('site_id'),
+                    'site_name': s.get('site_name'),
+                    'site_address': 'Map Location',
+                    'site_lat': s.get('latitude'),
+                    'site_lon': s.get('longitude'),
+                    'site_radius': (s.get('radius_km', 0.2) or 0.2) * 1000,
+                    'site_description': 'Geofence Site',
+                    'is_active': s.get('status') == 'active'
+                })
+            else:
+                sites_list.append({
+                    'id': s[0],
+                    'site_name': s[1],
+                    'site_address': 'Map Location',
+                    'site_lat': s[2],
+                    'site_lon': s[3],
+                    'site_radius': (s[4] or 0.2) * 1000,
+                    'site_description': 'Geofence Site',
+                    'is_active': s[5] == 'active'
+                })
         
         requests_list = [dict(r) if isinstance(r, dict) else {
             'id': r[0],
@@ -3370,7 +3397,7 @@ def init_geofence_assignments_table():
             CREATE TABLE IF NOT EXISTS geofence_assignments (
                 assignment_id SERIAL PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-                site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+                site_id INTEGER NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
                 assigned_date DATE NOT NULL,
                 start_time TIME NOT NULL DEFAULT '09:00',
                 end_time TIME NOT NULL DEFAULT '18:00',
