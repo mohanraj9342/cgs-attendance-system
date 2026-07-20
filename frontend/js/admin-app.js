@@ -875,15 +875,34 @@ async function deleteSite(id) {
 async function assignEmployeeGeofence() {
   const checkboxes = document.querySelectorAll('#assignEmployeeCheckboxes input[type="checkbox"]:checked');
   const userIds = Array.from(checkboxes).map(cb => cb.value);
-  const siteId = document.getElementById('assignSite').value;
+  
+  const siteName = document.getElementById('newSiteName').value;
+  const radius = document.getElementById('newSiteRadius').value;
+  const lat = document.getElementById('newSiteLat').value;
+  const lon = document.getElementById('newSiteLon').value;
+  
   const assignDate = document.getElementById('assignDate').value;
   const startTime = document.getElementById('assignStartTime').value;
   const endTime = document.getElementById('assignEndTime').value;
   
-  if (userIds.length === 0 || !siteId || !assignDate) { toast('Please select at least one employee, site, and date', 'error'); return; }
-  if (!startTime || !endTime) { toast('Please set mandatory timings', 'error'); return; }
+  if (userIds.length === 0) { toast('Please select at least one employee', 'error'); return; }
+  if (!siteName || !lat || !lon) { toast('Please search and select a location on the map, and give it a name', 'error'); return; }
+  if (!assignDate || !startTime || !endTime) { toast('Please set assignment date and mandatory timings', 'error'); return; }
   
-  // Submit for all selected users
+  // 1. Create the Site
+  const siteRes = await apiCall('/api/admin/sites', {
+    method: 'POST',
+    body: JSON.stringify({ site_name: siteName, site_radius: radius, site_lat: lat, site_lon: lon })
+  });
+  
+  if (!siteRes || !siteRes.success || !siteRes.data || !siteRes.data.site_id) {
+    toast('Failed to create the location site on the server', 'error');
+    return;
+  }
+  
+  const siteId = siteRes.data.site_id;
+  
+  // 2. Assign employees to this new site
   let successCount = 0;
   let failCount = 0;
   
@@ -898,11 +917,11 @@ async function assignEmployeeGeofence() {
   }
   
   if (successCount > 0) {
-    toast(`Successfully assigned ${successCount} employee(s)`, 'success');
+    toast(`Successfully assigned ${successCount} employee(s) to ${siteName}`, 'success');
     loadGeofenceAssignments();
     // clear selection
     document.querySelectorAll('#assignEmployeeCheckboxes input[type="checkbox"]').forEach(cb => cb.checked = false);
-    document.getElementById('assignSite').value = '';
+    document.getElementById('newSiteName').value = '';
     document.getElementById('assignDate').value = '';
   }
 }
