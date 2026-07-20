@@ -296,10 +296,16 @@ async function getGeofenceAssignments() {
   return apiCall('/api/admin/geofence-assignments');
 }
 
-async function createGeofenceAssignment(userId, siteId, startTime, endTime) {
+async function createGeofenceAssignment(userId, siteId, assignedDate, startTime, endTime) {
   return apiCall('/api/admin/geofence-assignments', {
     method: 'POST',
-    body: JSON.stringify({ user_id: userId, site_id: siteId, start_time: startTime, end_time: endTime })
+    body: JSON.stringify({ 
+      user_id: userId, 
+      site_id: siteId, 
+      assigned_date: assignedDate,
+      start_time: startTime, 
+      end_time: endTime 
+    })
   });
 }
 
