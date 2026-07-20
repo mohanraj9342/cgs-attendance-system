@@ -1384,13 +1384,27 @@ def create_site():
         site_radius = int(data.get('site_radius', 200))
         site_description = data.get('site_description', '').strip()
         
-        if not site_name or not site_address:
-            return jsonify({'success': False, 'message': 'Site name and address are required'}), 400
+        site_lat = data.get('site_lat')
+        site_lon = data.get('site_lon')
         
-        # Geocode the address
-        geocode_result = geocode_address(site_address)
-        if not geocode_result:
-            return jsonify({'success': False, 'message': 'Unable to geocode the address. Please verify and try again.'}), 400
+        if not site_name:
+            return jsonify({'success': False, 'message': 'Site name is required'}), 400
+            
+        if not site_lat or not site_lon:
+            if not site_address:
+                return jsonify({'success': False, 'message': 'Site address or Latitude/Longitude is required'}), 400
+            # Geocode the address
+            geocode_result = geocode_address(site_address)
+            if not geocode_result:
+                return jsonify({'success': False, 'message': 'Unable to geocode the address. Please verify and try again.'}), 400
+            site_lat = geocode_result['lat']
+            site_lon = geocode_result['lon']
+        else:
+            try:
+                site_lat = float(site_lat)
+                site_lon = float(site_lon)
+            except ValueError:
+                return jsonify({'success': False, 'message': 'Invalid latitude or longitude'}), 400
         
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -1398,7 +1412,7 @@ def create_site():
         cursor.execute("""
             INSERT INTO sites (site_name, site_address, site_lat, site_lon, site_radius, site_description)
             VALUES (%s, %s, %s, %s, %s, %s)
-        """, (site_name, site_address, geocode_result['lat'], geocode_result['lon'], site_radius, site_description))
+        """, (site_name, site_address, site_lat, site_lon, site_radius, site_description))
         
         conn.commit()
         conn.close()
