@@ -743,6 +743,7 @@ def admin_dashboard():
 @app.route('/api/admin/employees', methods=['GET'])
 @admin_required
 def get_employees():
+    conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -753,7 +754,6 @@ def get_employees():
             ORDER BY user_id ASC
         """)
         employees = cursor.fetchall()
-        conn.close()
         
         # Return JSON for API clients
         return jsonify({
@@ -766,6 +766,12 @@ def get_employees():
             'success': False,
             'message': f'Error loading employees: {str(e)}'
         }), 500
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except:
+                pass
 
 @app.route('/api/admin/employees', methods=['POST'])
 @admin_required
@@ -980,35 +986,75 @@ import threading
 import time
 
 def backfill_geocoding_background():
+    # Phase 1: Fetch records that need backfilling
+    conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
+        
         cursor.execute("SELECT attendance_id, check_in_latitude, check_in_longitude FROM attendance WHERE (check_in_address IS NULL OR check_in_address = 'Location pending' OR check_in_address LIKE 'Lat:%') AND check_in_latitude IS NOT NULL LIMIT 20")
-        records = cursor.fetchall()
-        for r in records:
-            att_id = r.get('attendance_id') if isinstance(r, dict) else r[0]
-            lat = r.get('check_in_latitude') if isinstance(r, dict) else r[1]
-            lon = r.get('check_in_longitude') if isinstance(r, dict) else r[2]
-            address = get_address_from_coords(lat, lon)
-            if address and not address.startswith('Lat:') and address != 'Location pending':
-                cursor.execute("UPDATE attendance SET check_in_address = %s WHERE attendance_id = %s", (address, att_id))
-                conn.commit()
-            time.sleep(1.5)  # Respect OpenStreetMap rate limit
-                
+        in_records = cursor.fetchall()
+        
         cursor.execute("SELECT attendance_id, check_out_latitude, check_out_longitude FROM attendance WHERE (check_out_address IS NULL OR check_out_address = 'Location pending' OR check_out_address LIKE 'Lat:%') AND check_out_latitude IS NOT NULL LIMIT 20")
         out_records = cursor.fetchall()
-        for r in out_records:
-            att_id = r.get('attendance_id') if isinstance(r, dict) else r[0]
-            lat = r.get('check_out_latitude') if isinstance(r, dict) else r[1]
-            lon = r.get('check_out_longitude') if isinstance(r, dict) else r[2]
-            address = get_address_from_coords(lat, lon)
-            if address and not address.startswith('Lat:') and address != 'Location pending':
-                cursor.execute("UPDATE attendance SET check_out_address = %s WHERE attendance_id = %s", (address, att_id))
-                conn.commit()
-            time.sleep(1.5)  # Respect OpenStreetMap rate limit
-        conn.close()
     except Exception as e:
-        logger.error(f"Background geocode error: {e}")
+        logger.error(f"Background fetch error: {e}")
+        return
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except:
+                pass
+                
+    # Phase 2: Process check-ins
+    for r in in_records:
+        att_id = r.get('attendance_id') if isinstance(r, dict) else r[0]
+        lat = r.get('check_in_latitude') if isinstance(r, dict) else r[1]
+        lon = r.get('check_in_longitude') if isinstance(r, dict) else r[2]
+        
+        address = get_address_from_coords(lat, lon)
+        if address and not address.startswith('Lat:') and address != 'Location pending':
+            # Open brief connection to update
+            update_conn = None
+            try:
+                update_conn = get_db_connection()
+                update_cursor = update_conn.cursor()
+                update_cursor.execute("UPDATE attendance SET check_in_address = %s WHERE attendance_id = %s", (address, att_id))
+                update_conn.commit()
+            except Exception as e:
+                logger.error(f"Background update error (in): {e}")
+            finally:
+                if update_conn:
+                    try:
+                        update_conn.close()
+                    except:
+                        pass
+        time.sleep(1.5)  # Respect OpenStreetMap rate limit
+        
+    # Phase 3: Process check-outs
+    for r in out_records:
+        att_id = r.get('attendance_id') if isinstance(r, dict) else r[0]
+        lat = r.get('check_out_latitude') if isinstance(r, dict) else r[1]
+        lon = r.get('check_out_longitude') if isinstance(r, dict) else r[2]
+        
+        address = get_address_from_coords(lat, lon)
+        if address and not address.startswith('Lat:') and address != 'Location pending':
+            update_conn = None
+            try:
+                update_conn = get_db_connection()
+                update_cursor = update_conn.cursor()
+                update_cursor.execute("UPDATE attendance SET check_out_address = %s WHERE attendance_id = %s", (address, att_id))
+                update_conn.commit()
+            except Exception as e:
+                logger.error(f"Background update error (out): {e}")
+            finally:
+                if update_conn:
+                    try:
+                        update_conn.close()
+                    except:
+                        pass
+        time.sleep(1.5)  # Respect OpenStreetMap rate limit
 
 @app.route('/api/admin/attendance', methods=['GET'])
 @admin_required
@@ -1098,8 +1144,6 @@ def get_attendance():
                 if record.get('duration_minutes') is None:
                     record['duration_minutes'] = None
         
-        conn.close()
-        
         # Return JSON for API clients
         return jsonify({
             'success': True,
@@ -1112,6 +1156,12 @@ def get_attendance():
             'success': False,
             'message': f'Error loading attendance: {str(e)}'
         }), 500
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except:
+                pass
 
 @app.route('/api/admin/employees/<user_id>/report', methods=['GET'])
 @admin_required
