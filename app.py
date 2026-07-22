@@ -747,13 +747,29 @@ def get_employees():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("""
-            SELECT user_id, username, employee_name as name, email, role, phone, department, work_mode, work_from_time, work_to_time, created_at
-            FROM users 
-            WHERE role = 'employee' 
-            ORDER BY user_id ASC
-        """)
-        employees = cursor.fetchall()
+        try:
+            cursor.execute("""
+                SELECT user_id, username, employee_name, employee_name as name, email, role, phone, department, work_mode, work_from_time, work_to_time, created_at
+                FROM users 
+                WHERE role = 'employee' 
+                ORDER BY user_id ASC
+            """)
+            employees = cursor.fetchall()
+        except Exception as col_err:
+            if conn:
+                conn.rollback()
+            logger.warning(f"Falling back get_employees query without work_from_time/work_to_time: {col_err}")
+            cursor.execute("""
+                SELECT user_id, username, employee_name, employee_name as name, email, role, phone, department, work_mode, created_at
+                FROM users 
+                WHERE role = 'employee' 
+                ORDER BY user_id ASC
+            """)
+            employees = cursor.fetchall()
+            for emp in employees:
+                if isinstance(emp, dict):
+                    emp['work_from_time'] = '09:00'
+                    emp['work_to_time'] = '18:00'
         
         # Return JSON for API clients
         return jsonify({

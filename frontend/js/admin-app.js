@@ -143,8 +143,9 @@ async function loadEmployeesList() {
       renderEmployees(employees);
       if (tbodyWise) renderEmployeeWise(employees);
     } else {
-      tbody.innerHTML = `<tr><td colspan="5" class="table-empty">${res.error || res.message || 'Failed to load employees'}</td></tr>`;
-      if (tbodyWise) tbodyWise.innerHTML = `<tr><td colspan="4" class="table-empty">${res.error || res.message || 'Failed to load employees'}</td></tr>`;
+      const errMsg = (res && res.data && res.data.message) || (res && res.message) || (res && res.error) || 'Failed to load employees';
+      tbody.innerHTML = `<tr><td colspan="5" class="table-empty">${errMsg}</td></tr>`;
+      if (tbodyWise) tbodyWise.innerHTML = `<tr><td colspan="4" class="table-empty">${errMsg}</td></tr>`;
     }
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Failed to load</td></tr>';
