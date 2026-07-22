@@ -2,7 +2,7 @@ from flask import Flask, request, redirect, url_for, session, jsonify, flash
 import psycopg2
 import psycopg2.extras
 import os
-from datetime import datetime, date, timedelta, time
+from datetime import datetime, date, timedelta, time as dt_time
 from zoneinfo import ZoneInfo
 import base64
 import requests
@@ -29,7 +29,7 @@ try:
     from flask.json.provider import DefaultJSONProvider
     class CustomJSONProvider(DefaultJSONProvider):
         def default(self, obj):
-            if isinstance(obj, (datetime, date, time)):
+            if isinstance(obj, (datetime, date, dt_time)):
                 return str(obj)
             if isinstance(obj, timedelta):
                 return str(obj)
@@ -39,7 +39,7 @@ except ImportError:
     from flask.json import JSONEncoder
     class CustomJSONEncoder(JSONEncoder):
         def default(self, obj):
-            if isinstance(obj, (datetime, date, time)):
+            if isinstance(obj, (datetime, date, dt_time)):
                 return str(obj)
             if isinstance(obj, timedelta):
                 return str(obj)
