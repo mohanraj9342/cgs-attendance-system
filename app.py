@@ -2199,7 +2199,7 @@ def checkin():
         # Check existing
         cursor.execute("SELECT check_in_time FROM attendance WHERE user_id=%s AND date=%s",  (user_id, str(today)))
         existing = cursor.fetchone()
-        if existing and existing[0]:
+        if existing and (existing.get('check_in_time') if isinstance(existing, dict) else existing[0]):
             return jsonify({'status': 'error', 'message': 'Already checked in today.'}), 200
 
         # Validate Location (Unified Logic)
@@ -2311,15 +2311,30 @@ def checkout():
                 'message': 'Already checked out today!'
             }), 400
         
-        # Get request data
-        image_data = request.form.get('image', '')
+        # Get request data - handle both JSON and form data
+        if request.is_json:
+            data = request.get_json()
+            image_data = data.get('image', '')
+            raw_lat = data.get('latitude', 0)
+            raw_lon = data.get('longitude', 0)
+        else:
+            image_data = request.form.get('image', '')
+            raw_lat = request.form.get('latitude', 0)
+            raw_lon = request.form.get('longitude', 0)
+        
         try:
-            latitude = float(request.form.get('latitude', 0))
-            longitude = float(request.form.get('longitude', 0))
+            latitude = float(raw_lat)
+            longitude = float(raw_lon)
         except (ValueError, TypeError):
             return jsonify({
                 'status': 'error',
                 'message': 'Invalid location data'
+            }), 400
+        
+        if latitude == 0 and longitude == 0:
+            return jsonify({
+                'status': 'error',
+                'message': 'Location data missing. Please enable GPS.'
             }), 400
         
         
@@ -2339,8 +2354,12 @@ def checkout():
         image_filename = None
         # Photo saving is disabled in demo mode
         
-        # Get address
-        address = get_address_from_coords(latitude, longitude)
+        # Get address with fallback
+        address = 'Location pending'
+        try:
+            address = get_address_from_coords(latitude, longitude)
+        except Exception as addr_e:
+            logger.error(f"[CHECKOUT] Address geocoding error: {addr_e}")
         
         # Update database
         cursor.execute("""

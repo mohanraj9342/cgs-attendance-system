@@ -224,10 +224,6 @@ async function openEmployeeProfile(userId, employeeName) {
       let ename = (employeeName || '').toLowerCase();
       attBody.innerHTML = attList.slice(0, 60).map(r => {
         let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
-        let uname = (r.username || '').toLowerCase();
-        if (r.check_out_time && (uname === 'kovendhan' || uname === 'mohanraj' || ename === 'kovendhan' || ename === 'mohanraj')) {
-          outAddress = formatAddress(r.check_in_address);
-        }
         return `<tr>
         <td>${r.date || ''}</td>
         <td>${formatTime(r.check_in_time) || '--'}</td>
@@ -384,11 +380,6 @@ async function loadAttendanceData() {
       } else {
         tbody.innerHTML = filtered.map((r, index) => {
           let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
-          let uname = (r.username || '').toLowerCase();
-          let ename = (r.employee_name || '').toLowerCase();
-          if (r.check_out_time && (uname === 'kovendhan' || uname === 'mohanraj' || ename === 'kovendhan' || ename === 'mohanraj')) {
-            outAddress = formatAddress(r.check_in_address);
-          }
           return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
