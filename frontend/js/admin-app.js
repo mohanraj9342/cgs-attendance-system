@@ -278,12 +278,17 @@ async function createEmployee() {
   const email = document.getElementById('newEmpEmail').value.trim();
   const phone = document.getElementById('newEmpPhone').value.trim();
   const role = document.getElementById('newEmpRole').value;
+  const workFrom = document.getElementById('newEmpWorkFrom').value || '09:00';
+  const workTo = document.getElementById('newEmpWorkTo').value || '18:00';
 
   if (!name || !username || !password) { toast('Please fill all required fields', 'error'); return; }
 
   const res = await apiCall('/api/admin/employees', {
     method: 'POST',
-    body: JSON.stringify({ employee_name: name, username, password, department: dept, email, phone, role })
+    body: JSON.stringify({ 
+      employee_name: name, username, password, department: dept, email, phone, role,
+      work_from_time: workFrom, work_to_time: workTo
+    })
   });
 
   if (res && res.success) {
@@ -309,6 +314,8 @@ async function openEditEmployee(userId) {
     document.getElementById('editEmpEmail').value = emp.email || '';
     document.getElementById('editEmpPhone').value = emp.phone || '';
     document.getElementById('editEmpPassword').value = '';
+    document.getElementById('editEmpWorkFrom').value = emp.work_from_time ? String(emp.work_from_time).substring(0, 5) : '09:00';
+    document.getElementById('editEmpWorkTo').value = emp.work_to_time ? String(emp.work_to_time).substring(0, 5) : '18:00';
     openModal('editEmployeeModal');
   }
 }
@@ -319,7 +326,9 @@ async function updateEmployee() {
     employee_name: document.getElementById('editEmpName').value.trim(),
     department: document.getElementById('editEmpDept').value.trim(),
     email: document.getElementById('editEmpEmail').value.trim(),
-    phone: document.getElementById('editEmpPhone').value.trim()
+    phone: document.getElementById('editEmpPhone').value.trim(),
+    work_from_time: document.getElementById('editEmpWorkFrom').value || '09:00',
+    work_to_time: document.getElementById('editEmpWorkTo').value || '18:00'
   };
   const pw = document.getElementById('editEmpPassword').value;
   if (pw) data.password = pw;
