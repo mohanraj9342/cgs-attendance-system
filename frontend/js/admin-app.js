@@ -142,6 +142,9 @@ async function loadEmployeesList() {
       allEmployees = employees;
       renderEmployees(employees);
       if (tbodyWise) renderEmployeeWise(employees);
+    } else {
+      tbody.innerHTML = `<tr><td colspan="5" class="table-empty">${res.error || res.message || 'Failed to load employees'}</td></tr>`;
+      if (tbodyWise) tbodyWise.innerHTML = `<tr><td colspan="4" class="table-empty">${res.error || res.message || 'Failed to load employees'}</td></tr>`;
     }
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Failed to load</td></tr>';
@@ -403,6 +406,8 @@ async function loadAttendanceData() {
       if (attendanceMap) {
         attendanceMap.eachLayer(l => { if (l instanceof L.Marker) attendanceMap.removeLayer(l); });
       }
+    } else {
+      tbody.innerHTML = `<tr><td colspan="9" class="table-empty">${res.error || res.message || 'Failed to load attendance'}</td></tr>`;
     }
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="8" class="table-empty">Failed to load</td></tr>';
