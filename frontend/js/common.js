@@ -2,10 +2,10 @@
  * Common Utilities
  */
 
-// Format address, hiding raw lat/lon strings
+// Format address, hiding raw lat/lon prefixes while preserving location text
 function formatAddress(addr) {
-  if (!addr) return 'Location pending';
-  if (addr.startsWith('Lat:')) return 'Location pending';
+  if (!addr || addr === 'Location pending') return 'Location pending';
+  if (addr.startsWith('Lat:')) return addr.replace('Lat:', '').replace('Lon:', ',').trim();
   return addr;
 }
 

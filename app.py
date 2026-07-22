@@ -278,28 +278,42 @@ def get_address_from_coords(lat, lon):
     # You can also use: os.environ.get('GOOGLE_MAPS_API_KEY', 'YOUR_GOOGLE_MAPS_API_KEY_HERE')
     API_KEY = os.getenv('GOOGLE_MAPS_API_KEY')
     
-    # Fallback function using OpenStreetMap Nominatim
+    # Multi-tier fallback function using OpenStreetMap Nominatim and BigDataCloud
     def fallback_to_osm():
-        """Fallback to OpenStreetMap if Google Maps fails or is not configured"""
+        """Fallback to OpenStreetMap & BigDataCloud if Google Maps fails or is not configured"""
+        # Tier 1: OpenStreetMap Nominatim with explicit compliance User-Agent
         try:
             url = f"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}&zoom=18&addressdetails=1"
-            response = requests.get(url, timeout=5, headers={'User-Agent': 'AttendanceApp/1.0'})
+            headers = {'User-Agent': 'CGS-Attendance-App/1.0 (contact: admin@cgsholdings.com)'}
+            response = requests.get(url, timeout=4, headers=headers)
             if response.status_code == 200:
                 data = response.json()
-                return data.get('display_name', 'Location pending')
-            else:
-                pass  # placeholder
-        except requests.exceptions.Timeout:
-            pass  # placeholder
-        except requests.exceptions.RequestException as e:
-            pass  # placeholder
+                display_name = data.get('display_name')
+                if display_name:
+                    return display_name
         except Exception as e:
-            pass  # placeholder
-        return 'Location pending'
+            logger.warning(f"[Geocoding] OSM error: {e}")
+
+        # Tier 2: BigDataCloud Free Reverse Geocoding API
+        try:
+            bdc_url = f"https://api.bigdatacloud.net/data/reverse-geocode-client?latitude={lat}&longitude={lon}&localityLanguage=en"
+            bdc_res = requests.get(bdc_url, timeout=4)
+            if bdc_res.status_code == 200:
+                bdata = bdc_res.json()
+                locality = bdata.get('locality', '')
+                city = bdata.get('city') or bdata.get('principalSubdivision', '')
+                country = bdata.get('countryName', '')
+                parts = [p for p in [locality, city, country] if p]
+                if parts:
+                    return ", ".join(parts)
+        except Exception as e:
+            logger.warning(f"[Geocoding] BDC error: {e}")
+
+        # Tier 3: Formatted coordinates fallback
+        return f"{lat:.5f}, {lon:.5f}"
     
     # Check if Google API key is configured
     if not API_KEY or API_KEY == "YOUR_GOOGLE_MAPS_API_KEY_HERE":
-        logger.warning("[Geocoding] WARNING: Google Maps API key not configured. Falling back to OpenStreetMap.")
         return fallback_to_osm()
     
     # Try Google Maps Geocoding API first (for high accuracy)
