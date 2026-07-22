@@ -657,14 +657,40 @@ def logout():
 @app.route('/session', methods=['GET'])
 @login_required
 def get_session():
-    """Return current session information"""
+    """Return current session information including work timings"""
+    user_id = session.get('user_id')
+    work_from_time = '09:00'
+    work_to_time = '18:00'
+    if user_id:
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor()
+            cursor.execute("SELECT work_from_time, work_to_time FROM users WHERE user_id = %s", (user_id,))
+            row = cursor.fetchone()
+            conn.close()
+            if row:
+                if isinstance(row, dict):
+                    wf = row.get('work_from_time')
+                    wt = row.get('work_to_time')
+                else:
+                    wf = row[0]
+                    wt = row[1]
+                if wf:
+                    work_from_time = str(wf)[:5]
+                if wt:
+                    work_to_time = str(wt)[:5]
+        except Exception as e:
+            logger.error(f"Error getting session work timings: {e}")
+
     return jsonify({
         'success': True,
         'session': {
             'user_id': session.get('user_id'),
             'username': session.get('username'),
             'role': session.get('role'),
-            'employee_name': session.get('employee_name')
+            'employee_name': session.get('employee_name'),
+            'work_from_time': work_from_time,
+            'work_to_time': work_to_time
         }
     })
 
@@ -721,7 +747,7 @@ def get_employees():
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT user_id, username, employee_name as name, email, role, phone, department, created_at
+            SELECT user_id, username, employee_name as name, email, role, phone, department, work_mode, work_from_time, work_to_time, created_at
             FROM users 
             WHERE role = 'employee' 
             ORDER BY user_id ASC
@@ -795,14 +821,17 @@ def create_employee():
             else:
                 geocode_message = 'Employee added, but unable to geocode remote address. Manual configuration needed.'
         
+        work_from_time = data.get('work_from_time', '09:00').strip() or '09:00'
+        work_to_time = data.get('work_to_time', '18:00').strip() or '18:00'
+
         # Insert new employee with geofencing support and default leave balances (20 vacation, 12 sick days)
         hashed_password = generate_password_hash(password)
         cursor.execute("""
             INSERT INTO users (employee_name, username, password, role, department, email, phone, work_mode, 
-                             remote_address, remote_lat, remote_lon,
+                             remote_address, remote_lat, remote_lon, work_from_time, work_to_time,
                              vacation_days_total, sick_days_total, vacation_days_taken, sick_days_taken) 
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 20, 12, 0, 0)
-        """, (name, username, hashed_password, role, department, email, phone, work_mode, remote_address, remote_lat, remote_lon))
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 20, 12, 0, 0)
+        """, (name, username, hashed_password, role, department, email, phone, work_mode, remote_address, remote_lat, remote_lon, work_from_time, work_to_time))
         
         conn.commit()
         conn.close()
@@ -912,22 +941,27 @@ def update_employee(user_id):
             else:
                 geocode_message = 'Employee updated, but unable to geocode remote address. Manual configuration needed.'
         
+        work_from_time = data.get('work_from_time')
+        work_to_time = data.get('work_to_time')
+        
         # Update employee
         if password:
             hashed_password = generate_password_hash(password)
             cursor.execute("""
                 UPDATE users 
                 SET employee_name = %s, password = %s, department = %s, email = %s, phone = %s, work_mode = %s,
-                    remote_address = %s, remote_lat = %s, remote_lon = %s
+                    remote_address = %s, remote_lat = %s, remote_lon = %s,
+                    work_from_time = COALESCE(%s, work_from_time), work_to_time = COALESCE(%s, work_to_time)
                 WHERE user_id = %s AND role = 'employee'
-            """, (name, hashed_password, department, email, phone, work_mode, remote_address, remote_lat, remote_lon, user_id))
+            """, (name, hashed_password, department, email, phone, work_mode, remote_address, remote_lat, remote_lon, work_from_time, work_to_time, user_id))
         else:
             cursor.execute("""
                 UPDATE users 
                 SET employee_name = %s, department = %s, email = %s, phone = %s, work_mode = %s,
-                    remote_address = %s, remote_lat = %s, remote_lon = %s
+                    remote_address = %s, remote_lat = %s, remote_lon = %s,
+                    work_from_time = COALESCE(%s, work_from_time), work_to_time = COALESCE(%s, work_to_time)
                 WHERE user_id = %s AND role = 'employee'
-            """, (name, department, email, phone, work_mode, remote_address, remote_lat, remote_lon, user_id))
+            """, (name, department, email, phone, work_mode, remote_address, remote_lat, remote_lon, work_from_time, work_to_time, user_id))
         
         conn.commit()
         conn.close()
@@ -3426,6 +3460,22 @@ def init_geofence_assignments_table():
     except Exception as e:
         logger.error(f"[INIT] geofence_assignments table error: {e}")
 
+def init_work_time_columns():
+    """Auto-add work_from_time and work_to_time columns if they don't exist"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS work_from_time TIME DEFAULT '09:00:00';
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS work_to_time TIME DEFAULT '18:00:00';
+        """)
+        conn.commit()
+        conn.close()
+        logger.info("[INIT] work_from_time and work_to_time columns ensured")
+    except Exception as e:
+        logger.error(f"[INIT] work time columns error: {e}")
+
+init_work_time_columns()
 init_geofence_assignments_table()
 
 if __name__ == '__main__':

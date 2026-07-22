@@ -11,6 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('sidebarUserName').textContent = user.employeeName || user.username;
   document.getElementById('userAvatar').textContent = (user.employeeName || 'E')[0].toUpperCase();
   loadHomeDashboard();
+  initBrowserNotificationSystem();
 });
 
 // -- Section Navigation --
@@ -350,5 +351,96 @@ async function loadMyRequests() {
     }
   } catch (err) {
     wfhBody.innerHTML = '<tr><td colspan="4" class="table-empty">Failed to load</td></tr>';
+  }
+}
+
+// ==================== BROWSER NOTIFICATION REMINDERS ====================
+let notificationCheckTimer = null;
+let userWorkFromTime = '09:00';
+let userWorkToTime = '18:00';
+
+async function initBrowserNotificationSystem() {
+  // Request notification permission if not yet granted/denied
+  if ('Notification' in window) {
+    if (Notification.permission !== 'granted' && Notification.permission !== 'denied') {
+      try {
+        Notification.requestPermission();
+      } catch (e) {}
+    }
+  }
+
+  // Fetch session data to get user's assigned work_from_time and work_to_time
+  try {
+    const sessionRes = await apiCall('/session');
+    if (sessionRes && sessionRes.success && sessionRes.session) {
+      if (sessionRes.session.work_from_time) userWorkFromTime = sessionRes.session.work_from_time;
+      if (sessionRes.session.work_to_time) userWorkToTime = sessionRes.session.work_to_time;
+    }
+  } catch (e) {}
+
+  // Check every 30 seconds
+  if (notificationCheckTimer) clearInterval(notificationCheckTimer);
+  notificationCheckTimer = setInterval(checkAttendanceNotificationReminders, 30000);
+  checkAttendanceNotificationReminders();
+}
+
+async function checkAttendanceNotificationReminders() {
+  const user = getCurrentUser();
+  if (!user || !user.userId) return;
+
+  const now = new Date();
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const currentTimeStr = `${hours}:${minutes}`;
+  const todayStr = now.toISOString().split('T')[0];
+
+  const lastCheckInNoticeKey = `notified_checkin_${user.userId}_${todayStr}`;
+  const lastCheckOutNoticeKey = `notified_checkout_${user.userId}_${todayStr}`;
+
+  try {
+    const res = await apiCall('/api/employee/attendance?user_id=' + user.userId);
+    if (!res || !res.success) return;
+
+    const records = res.data || [];
+    const todayRecord = records.find(r => r.date === todayStr);
+
+    const hasCheckedIn = todayRecord && todayRecord.check_in_time;
+    const hasCheckedOut = todayRecord && todayRecord.check_out_time;
+
+    // Reminder 1: Check In Reminder when time reaches userWorkFromTime and user hasn't checked in
+    if (currentTimeStr >= userWorkFromTime && !hasCheckedIn && !localStorage.getItem(lastCheckInNoticeKey)) {
+      triggerBrowserNotification(
+        '⏰ Attendance Check-In Reminder',
+        `It is ${currentTimeStr}! Please mark your check-in attendance now.`
+      );
+      localStorage.setItem(lastCheckInNoticeKey, 'true');
+    }
+
+    // Reminder 2: Check Out Reminder when time reaches userWorkToTime and user hasn't checked out yet
+    if (currentTimeStr >= userWorkToTime && hasCheckedIn && !hasCheckedOut && !localStorage.getItem(lastCheckOutNoticeKey)) {
+      triggerBrowserNotification(
+        '🏁 Attendance Check-Out Reminder',
+        `It is ${currentTimeStr}! Your work day ends at ${userWorkToTime}. Please mark your check-out attendance.`
+      );
+      localStorage.setItem(lastCheckOutNoticeKey, 'true');
+    }
+  } catch (e) {
+    // Silent catch
+  }
+}
+
+function triggerBrowserNotification(title, body) {
+  // Show in-app toast
+  toast(body, 'info');
+
+  // Trigger OS/Browser push notification if granted
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      new Notification(title, {
+        body: body,
+        icon: '/favicon.ico',
+        tag: 'attendance-reminder'
+      });
+    } catch (e) {}
   }
 }
