@@ -223,14 +223,8 @@ async function loadAttendanceHistory() {
       if (records.length === 0) {
         tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No attendance records</td></tr>';
       } else {
-        let uname = (user.username || '').toLowerCase();
-        let ename = (user.employeeName || '').toLowerCase();
-        
         tbody.innerHTML = records.map(r => {
           let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
-          if (r.check_out_time && (uname === 'kovendhan' || uname === 'mohanraj' || ename === 'kovendhan' || ename === 'mohanraj')) {
-            outAddress = formatAddress(r.check_in_address);
-          }
           return `<tr>
           <td>${r.date}</td>
           <td>${formatTime(r.check_in_time) || '--'}</td>
