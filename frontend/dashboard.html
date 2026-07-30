@@ -120,6 +120,24 @@
                 <div id="attendanceStatus" class="mb-2">
                   <p class="text-muted">Fetching status...</p>
                 </div>
+
+                <!-- Camera Capture UI (shown only for geofenced employees) -->
+                <div id="cameraContainer" style="display:none; margin-bottom:1rem;">
+                  <div style="position:relative; border-radius:12px; overflow:hidden; background:#000; max-width:320px; margin:0 auto;">
+                    <video id="cameraVideo" autoplay playsinline style="width:100%; border-radius:12px; display:block;"></video>
+                    <canvas id="cameraCanvas" style="display:none;"></canvas>
+                  </div>
+                  <div id="photoPreview" style="display:none; margin-top:0.5rem; text-align:center;">
+                    <img id="capturedPhoto" style="max-width:200px; border-radius:8px; border:2px solid #00b894;" />
+                    <p style="font-size:0.8rem; color:#00b894; margin-top:0.3rem;">✅ Photo captured!</p>
+                  </div>
+                  <div style="text-align:center; margin-top:0.5rem;">
+                    <button class="btn btn-sm btn-outline" id="btnCapturePhoto" onclick="capturePhoto()" style="margin-right:0.5rem;">📸 Capture Photo</button>
+                    <button class="btn btn-sm btn-outline" id="btnRetakePhoto" onclick="retakePhoto()" style="display:none;">🔄 Retake</button>
+                  </div>
+                  <p id="photoRequiredMsg" style="font-size:0.8rem; color:#e17055; text-align:center; margin-top:0.3rem;">⚠️ Photo is required before check-in</p>
+                </div>
+
                 <div class="mb-2">
                   <button class="btn btn-primary btn-lg w-full" id="btnCheckIn" onclick="performCheckIn()">Check In</button>
                   <button class="btn btn-danger btn-lg w-full mt-1" id="btnCheckOut" onclick="performCheckOut()" style="display:none">Check Out</button>

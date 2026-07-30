@@ -564,6 +564,23 @@
     </div>
   </div>
 
+  <!-- Photo Viewer Modal -->
+  <div class="modal-overlay" id="photoViewerModal">
+    <div class="modal-content" style="max-width:500px; text-align:center;">
+      <div class="modal-header">
+        <h3 id="photoViewerTitle">Check-In Photo</h3>
+        <button class="modal-close" onclick="closeModal('photoViewerModal')">&times;</button>
+      </div>
+      <div class="modal-body" style="padding:1rem;">
+        <img id="photoViewerImage" src="" alt="Check-in photo" style="max-width:100%; max-height:400px; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.15);" />
+        <p id="photoViewerInfo" style="font-size:0.85rem; color:#666; margin-top:0.5rem;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('photoViewerModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Scripts -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="/js/api.js"></script>

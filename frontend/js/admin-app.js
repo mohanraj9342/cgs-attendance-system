@@ -395,8 +395,10 @@ async function loadAttendanceData() {
           <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : r.geofence_status === 'outside_time' ? 'pending' : r.geofence_status === 'valid' ? 'success' : 'secondary'}" ${(!r.geofence_status || r.geofence_status === 'unassigned') ? 'style="background-color: #6c757d; color: white;"' : ''}>${r.geofence_status === 'violation' ? 'Outside' : r.geofence_status === 'outside_time' ? 'Late' : r.geofence_status === 'valid' ? 'Valid' : 'Not Assigned'}</span></td>
           <td style="position:relative;" class="action-cell">
             <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
+            ${r.image_path_checkin ? '<span style="cursor:pointer; font-size:1.1rem; margin-left:4px;" title="View Photo" onclick="viewCheckinPhoto(' + index + ')">📷</span>' : ''}
             <div id="attMenu_${index}" style="display:none; position:absolute; right:10px; top:100%; background:white; border:1px solid #ddd; box-shadow:0 4px 6px rgba(0,0,0,0.1); border-radius:4px; z-index:1000; padding:5px; min-width:130px; text-align:left;">
               <a href="#" onclick="showEmployeeOnMap(${index}); return false;" style="display:block; padding:8px 10px; color:#333; text-decoration:none; font-size:0.85rem; border-radius:3px;">📍 Show on Map</a>
+              ${r.image_path_checkin ? '<a href="#" onclick="viewCheckinPhoto(' + index + '); return false;" style="display:block; padding:8px 10px; color:#333; text-decoration:none; font-size:0.85rem; border-radius:3px;">📷 View Check-In Photo</a>' : ''}
             </div>
           </td>
         </tr>`;
@@ -469,6 +471,23 @@ function showEmployeeOnMap(index) {
   } else {
     document.getElementById('attendanceMap').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
+}
+
+// ==================== PHOTO VIEWER ====================
+function viewCheckinPhoto(index) {
+  // Close any open menus
+  document.querySelectorAll('[id^="attMenu_"]').forEach(el => el.style.display = 'none');
+  
+  const r = currentFilteredAttendance[index];
+  if (!r || !r.image_path_checkin) {
+    showToast('No photo available for this record.', 'warning');
+    return;
+  }
+  
+  document.getElementById('photoViewerImage').src = r.image_path_checkin;
+  document.getElementById('photoViewerTitle').textContent = `Check-In Photo — ${r.employee_name || 'Employee'}`;
+  document.getElementById('photoViewerInfo').textContent = `Date: ${r.date || ''} | Time: ${formatTime(r.check_in_time) || ''}`;
+  openModal('photoViewerModal');
 }
 
 // ==================== LEAVE REQUESTS ====================
