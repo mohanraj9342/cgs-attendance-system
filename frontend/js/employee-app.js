@@ -2,7 +2,9 @@
 
 let checkInMap = null;
 let userMarker = null;
-
+let cameraStream = null;
+let capturedPhotoBase64 = null;
+let userRequiresPhoto = false;
 // -- Init --
 document.addEventListener('DOMContentLoaded', () => {
   requireAuth();
@@ -114,6 +116,12 @@ async function loadAttendanceStatus() {
   const user = getCurrentUser();
   const statusDiv = document.getElementById('attendanceStatus');
   try {
+    // Check if user requires photo (geofenced)
+    const sessionRes = await apiCall('/session');
+    if (sessionRes && sessionRes.success && sessionRes.data && sessionRes.data.session) {
+      userRequiresPhoto = sessionRes.data.session.requires_photo || false;
+    }
+
     const res = await apiCall('/api/employee/attendance?user_id=' + user.userId);
     if (res && res.success) {
       const records = res.data || [];
@@ -124,14 +132,21 @@ async function loadAttendanceStatus() {
         statusDiv.innerHTML = '<p style="color:#00b894;font-weight:600">You have completed attendance for today.</p>';
         document.getElementById('btnCheckIn').style.display = 'none';
         document.getElementById('btnCheckOut').style.display = 'none';
+        hideCameraUI();
       } else if (todayRecord && todayRecord.check_in_time) {
         statusDiv.innerHTML = '<p style="color:#0984e3;font-weight:600">Checked in at ' + formatTime(todayRecord.check_in_time) + '. Ready to check out.</p>';
         document.getElementById('btnCheckIn').style.display = 'none';
         document.getElementById('btnCheckOut').style.display = '';
+        hideCameraUI();
       } else {
         statusDiv.innerHTML = '<p class="text-muted">You have not checked in today. Click the button below to check in with your current location.</p>';
         document.getElementById('btnCheckIn').style.display = '';
         document.getElementById('btnCheckOut').style.display = 'none';
+        
+        // Show camera UI if photo is required
+        if (userRequiresPhoto) {
+          showCameraUI();
+        }
       }
     }
   } catch (err) {
@@ -139,25 +154,130 @@ async function loadAttendanceStatus() {
   }
 }
 
+// ==================== CAMERA FUNCTIONS ====================
+function showCameraUI() {
+  const container = document.getElementById('cameraContainer');
+  if (container) {
+    container.style.display = 'block';
+    startCamera();
+  }
+}
+
+function hideCameraUI() {
+  const container = document.getElementById('cameraContainer');
+  if (container) container.style.display = 'none';
+  stopCamera();
+}
+
+async function startCamera() {
+  try {
+    const video = document.getElementById('cameraVideo');
+    if (!video) return;
+    
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } }
+    });
+    video.srcObject = cameraStream;
+    video.style.display = 'block';
+    document.getElementById('photoPreview').style.display = 'none';
+    document.getElementById('btnCapturePhoto').style.display = '';
+    document.getElementById('btnRetakePhoto').style.display = 'none';
+  } catch (err) {
+    toast('Camera access denied. Please allow camera permission.', 'error');
+    // Allow check-in without photo if camera fails
+    userRequiresPhoto = false;
+    hideCameraUI();
+  }
+}
+
+function capturePhoto() {
+  const video = document.getElementById('cameraVideo');
+  const canvas = document.getElementById('cameraCanvas');
+  if (!video || !canvas) return;
+  
+  canvas.width = 480;
+  canvas.height = 480;
+  const ctx = canvas.getContext('2d');
+  
+  // Center-crop the video frame to a square
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const size = Math.min(vw, vh);
+  const sx = (vw - size) / 2;
+  const sy = (vh - size) / 2;
+  ctx.drawImage(video, sx, sy, size, size, 0, 0, 480, 480);
+  
+  // Convert to compressed JPEG base64
+  capturedPhotoBase64 = canvas.toDataURL('image/jpeg', 0.6);
+  
+  // Show preview
+  document.getElementById('capturedPhoto').src = capturedPhotoBase64;
+  document.getElementById('photoPreview').style.display = 'block';
+  document.getElementById('btnCapturePhoto').style.display = 'none';
+  document.getElementById('btnRetakePhoto').style.display = '';
+  document.getElementById('photoRequiredMsg').style.display = 'none';
+  
+  // Pause the video
+  video.style.display = 'none';
+  
+  toast('Photo captured! You can now check in.', 'success');
+}
+
+function retakePhoto() {
+  capturedPhotoBase64 = null;
+  document.getElementById('photoPreview').style.display = 'none';
+  document.getElementById('btnCapturePhoto').style.display = '';
+  document.getElementById('btnRetakePhoto').style.display = 'none';
+  document.getElementById('photoRequiredMsg').style.display = '';
+  
+  const video = document.getElementById('cameraVideo');
+  if (video) video.style.display = 'block';
+  startCamera();
+}
+
+function stopCamera() {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(track => track.stop());
+    cameraStream = null;
+  }
+  capturedPhotoBase64 = null;
+}
+
 async function performCheckIn() {
   const btn = document.getElementById('btnCheckIn');
+  
+  // Check if photo is required but not captured
+  if (userRequiresPhoto && !capturedPhotoBase64) {
+    toast('Please capture a photo before checking in', 'error');
+    return;
+  }
+  
   btn.disabled = true;
   btn.textContent = 'Getting location...';
 
   try {
     const location = await getLocation();
-    btn.textContent = 'Checking in...';
+    btn.textContent = userRequiresPhoto ? 'Uploading photo & checking in...' : 'Checking in...';
+
+    const payload = {
+      latitude: location.latitude,
+      longitude: location.longitude
+    };
+    
+    // Include photo if captured
+    if (capturedPhotoBase64) {
+      payload.image = capturedPhotoBase64;
+    }
 
     const res = await apiCall('/checkin', {
       method: 'POST',
-      body: JSON.stringify({
-        latitude: location.latitude,
-        longitude: location.longitude
-      })
+      body: JSON.stringify(payload)
     });
 
     if (res && res.success && res.data && res.data.success !== false) {
       toast('Checked in successfully!', 'success');
+      stopCamera();
+      hideCameraUI();
       loadAttendanceStatus();
       loadHomeDashboard();
 

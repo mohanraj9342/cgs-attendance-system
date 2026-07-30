@@ -15,6 +15,9 @@ from flask_wtf.csrf import CSRFProtect
 from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+import threading
+import cloudinary
+import cloudinary.uploader
 # Load environment variables
 load_dotenv()
 
@@ -131,6 +134,56 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 # For development, provide a fallback or require it to be set
 if not DATABASE_URL and os.getenv('FLASK_ENV') != 'production':
     logger.warning("DATABASE_URL not set. Set it for Supabase PostgreSQL.")
+
+# ✅ Cloudinary Configuration for Photo Uploads
+_cloudinary_cloud = os.getenv('CLOUDINARY_CLOUD_NAME')
+_cloudinary_key = os.getenv('CLOUDINARY_API_KEY')
+_cloudinary_secret = os.getenv('CLOUDINARY_API_SECRET')
+
+if _cloudinary_cloud and _cloudinary_key and _cloudinary_secret:
+    cloudinary.config(
+        cloud_name=_cloudinary_cloud,
+        api_key=_cloudinary_key,
+        api_secret=_cloudinary_secret,
+        secure=True
+    )
+    CLOUDINARY_CONFIGURED = True
+    logger.info("[INIT] Cloudinary configured successfully")
+else:
+    CLOUDINARY_CONFIGURED = False
+    logger.warning("[INIT] Cloudinary not configured. Photo uploads will be disabled.")
+
+def upload_to_cloudinary(base64_image, user_id):
+    """Upload a base64 image to Cloudinary and return the secure URL and public_id"""
+    if not CLOUDINARY_CONFIGURED:
+        logger.warning("[Cloudinary] Not configured, skipping upload")
+        return None, None
+    try:
+        # Ensure proper data URI format
+        if not base64_image.startswith('data:'):
+            base64_image = f"data:image/jpeg;base64,{base64_image}"
+        
+        now = datetime.now(ZoneInfo('Asia/Kolkata'))
+        public_id = f"attendance/checkin_{user_id}_{now.strftime('%Y%m%d_%H%M%S')}"
+        
+        result = cloudinary.uploader.upload(
+            base64_image,
+            public_id=public_id,
+            folder="cgs-attendance",
+            transformation=[
+                {"width": 480, "height": 480, "crop": "limit", "quality": "auto:low"}
+            ],
+            resource_type="image"
+        )
+        
+        secure_url = result.get('secure_url')
+        cloud_public_id = result.get('public_id')
+        logger.info(f"[Cloudinary] Uploaded photo for user {user_id}: {cloud_public_id}")
+        return secure_url, cloud_public_id
+    except Exception as e:
+        logger.error(f"[Cloudinary] Upload error for user {user_id}: {e}")
+        return None, None
+
 def get_db_connection():
     """Create PostgreSQL database connection with proper SSL handling for Supabase"""
     try:
@@ -671,17 +724,18 @@ def logout():
 @app.route('/session', methods=['GET'])
 @login_required
 def get_session():
-    """Return current session information including work timings"""
+    """Return current session information including work timings and photo requirement"""
     user_id = session.get('user_id')
     work_from_time = '09:00'
     work_to_time = '18:00'
+    requires_photo = False
+    conn = None
     if user_id:
         try:
             conn = get_db_connection()
             cursor = conn.cursor()
             cursor.execute("SELECT work_from_time, work_to_time FROM users WHERE user_id = %s", (user_id,))
             row = cursor.fetchone()
-            conn.close()
             if row:
                 if isinstance(row, dict):
                     wf = row.get('work_from_time')
@@ -693,8 +747,27 @@ def get_session():
                     work_from_time = str(wf)[:5]
                 if wt:
                     work_to_time = str(wt)[:5]
+            
+            # Check if user has an active geofence assignment today
+            today = datetime.now(ZoneInfo('Asia/Kolkata')).date()
+            try:
+                cursor.execute("""
+                    SELECT 1 FROM geofence_assignments 
+                    WHERE user_id = %s AND assigned_date = %s AND is_active = TRUE
+                    LIMIT 1
+                """, (user_id, today))
+                if cursor.fetchone():
+                    requires_photo = True
+            except Exception:
+                pass  # Table may not exist yet
         except Exception as e:
             logger.error(f"Error getting session work timings: {e}")
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except:
+                    pass
 
     return jsonify({
         'success': True,
@@ -704,7 +777,8 @@ def get_session():
             'role': session.get('role'),
             'employee_name': session.get('employee_name'),
             'work_from_time': work_from_time,
-            'work_to_time': work_to_time
+            'work_to_time': work_to_time,
+            'requires_photo': requires_photo
         }
     })
 
@@ -1012,7 +1086,6 @@ def update_employee(user_id):
         logger.error(f"Update employee error: {e}")
         return jsonify({'success': False, 'message': f'Error updating employee: {str(e)}'}), 500
 
-import threading
 import time
 
 def backfill_geocoding_background():
@@ -1124,12 +1197,15 @@ def get_attendance():
         if start_date:
             query += " AND a.date >= %s"
             params.append(start_date)
+        else:
+            # Default: show last 90 days (3 months)
+            query += " AND a.date >= (CURRENT_DATE - INTERVAL '90 days')"
         
         if end_date:
             query += " AND a.date <= %s"
             params.append(end_date)
         
-        query += " ORDER BY a.date DESC, a.check_in_time DESC LIMIT 100"
+        query += " ORDER BY a.date DESC, a.check_in_time DESC"
         
         cursor.execute(query, params)
         attendance_records = cursor.fetchall()
@@ -2100,9 +2176,8 @@ def get_employee_attendance_api():
         cursor = conn.cursor()
         cursor.execute("""
             SELECT * FROM attendance
-            WHERE user_id = %s
+            WHERE user_id = %s AND date >= (CURRENT_DATE - INTERVAL '90 days')
             ORDER BY date DESC
-            LIMIT 60
         """, (user_id,))
         records = cursor.fetchall()
         
@@ -2298,9 +2373,30 @@ def checkin():
         # Get geofence status from validation
         geo_status = loc_valid.get('geofence_status', 'valid')
 
-        # Save Image (DISABLED - Demo Mode)
+        # Check if employee has a geofence assignment and requires photo
+        has_geofence = False
+        try:
+            cursor.execute("""
+                SELECT 1 FROM geofence_assignments 
+                WHERE user_id = %s AND assigned_date = %s AND is_active = TRUE
+                LIMIT 1
+            """, (user_id, today))
+            has_geofence = cursor.fetchone() is not None
+        except Exception:
+            pass
+
+        # Upload photo to Cloudinary if geofenced employee
         image_filename = None
-        # Image saving is disabled in demo mode
+        if has_geofence and CLOUDINARY_CONFIGURED:
+            if not image_data:
+                return jsonify({'status': 'error', 'message': 'Photo required for geofenced check-in. Please capture a photo.'}), 200
+            photo_url, photo_public_id = upload_to_cloudinary(image_data, user_id)
+            if photo_url:
+                image_filename = photo_url
+            else:
+                logger.warning(f"[CHECKIN] Photo upload failed for user {user_id}, allowing check-in without photo")
+        elif has_geofence and not CLOUDINARY_CONFIGURED:
+            logger.warning(f"[CHECKIN] Geofenced user {user_id} but Cloudinary not configured, skipping photo")
 
         # Get Address
         address = "Unknown Location"
@@ -3576,6 +3672,90 @@ def init_work_time_columns():
 
 init_work_time_columns()
 init_geofence_assignments_table()
+
+# ✅ 3-Month Cyclic Cleanup: Delete old attendance records + Cloudinary images
+def cleanup_old_data():
+    """Background job to delete attendance records and Cloudinary images older than 90 days"""
+    import time as time_module
+    time_module.sleep(60)  # Wait 60 seconds after startup before running cleanup
+    
+    logger.info("[CLEANUP] Starting 3-month cyclic cleanup...")
+    conn = None
+    deleted_images = 0
+    deleted_records = 0
+    
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        
+        # Step 1: Find old records with Cloudinary images
+        cursor.execute("""
+            SELECT attendance_id, image_path_checkin, image_path_checkout 
+            FROM attendance 
+            WHERE date < (CURRENT_DATE - INTERVAL '90 days')
+            AND (image_path_checkin IS NOT NULL OR image_path_checkout IS NOT NULL)
+        """)
+        old_image_records = cursor.fetchall()
+        
+        # Step 2: Delete images from Cloudinary
+        for record in old_image_records:
+            if isinstance(record, dict):
+                checkin_img = record.get('image_path_checkin')
+                checkout_img = record.get('image_path_checkout')
+            else:
+                checkin_img = record[1]
+                checkout_img = record[2]
+            
+            for img_url in [checkin_img, checkout_img]:
+                if img_url and 'cloudinary' in str(img_url).lower():
+                    try:
+                        # Extract public_id from Cloudinary URL
+                        # URL format: https://res.cloudinary.com/cloud/image/upload/v123/folder/public_id.jpg
+                        parts = img_url.split('/upload/')
+                        if len(parts) > 1:
+                            public_id_with_ext = parts[1]
+                            # Remove version prefix (v123456/)
+                            if public_id_with_ext.startswith('v'):
+                                public_id_with_ext = '/'.join(public_id_with_ext.split('/')[1:])
+                            # Remove file extension
+                            public_id = public_id_with_ext.rsplit('.', 1)[0]
+                            if CLOUDINARY_CONFIGURED:
+                                cloudinary.uploader.destroy(public_id, resource_type="image")
+                                deleted_images += 1
+                                logger.info(f"[CLEANUP] Deleted Cloudinary image: {public_id}")
+                    except Exception as img_err:
+                        logger.warning(f"[CLEANUP] Failed to delete Cloudinary image: {img_err}")
+            
+            time_module.sleep(0.5)  # Rate limit Cloudinary API calls
+        
+        # Step 3: Delete old attendance records from database
+        cursor.execute("""
+            DELETE FROM attendance 
+            WHERE date < (CURRENT_DATE - INTERVAL '90 days')
+        """)
+        deleted_records = cursor.rowcount
+        conn.commit()
+        
+        logger.info(f"[CLEANUP] Completed: {deleted_records} old attendance records deleted, {deleted_images} Cloudinary images removed")
+        
+    except Exception as e:
+        logger.error(f"[CLEANUP] Error during cleanup: {e}")
+        if conn:
+            try:
+                conn.rollback()
+            except:
+                pass
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except:
+                pass
+
+# Start cleanup job in background thread on server startup
+cleanup_thread = threading.Thread(target=cleanup_old_data, daemon=True)
+cleanup_thread.start()
+logger.info("[INIT] 3-month cleanup background job scheduled")
 
 if __name__ == '__main__':
     
