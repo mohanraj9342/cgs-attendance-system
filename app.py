@@ -747,18 +747,8 @@ def get_session():
                 if wt:
                     work_to_time = str(wt)[:5]
             
-            # Check if user has an active geofence assignment today
-            today = datetime.now(ZoneInfo('Asia/Kolkata')).date()
-            try:
-                cursor.execute("""
-                    SELECT 1 FROM geofence_assignments 
-                    WHERE user_id = %s AND assigned_date = %s AND is_active = TRUE
-                    LIMIT 1
-                """, (user_id, today))
-                if cursor.fetchone():
-                    requires_photo = True
-            except Exception:
-                pass  # Table may not exist yet
+            # Photo is required for all employees during check-in
+            requires_photo = True
         except Exception as e:
             logger.error(f"Error getting session work timings: {e}")
         finally:
@@ -2372,30 +2362,18 @@ def checkin():
         # Get geofence status from validation
         geo_status = loc_valid.get('geofence_status', 'valid')
 
-        # Check if employee has a geofence assignment and requires photo
-        has_geofence = False
-        try:
-            cursor.execute("""
-                SELECT 1 FROM geofence_assignments 
-                WHERE user_id = %s AND assigned_date = %s AND is_active = TRUE
-                LIMIT 1
-            """, (user_id, today))
-            has_geofence = cursor.fetchone() is not None
-        except Exception:
-            pass
-
-        # Upload photo to Cloudinary if geofenced employee
+        # Upload photo to Cloudinary for all employee check-ins
         image_filename = None
-        if has_geofence and CLOUDINARY_CONFIGURED:
+        if CLOUDINARY_CONFIGURED:
             if not image_data:
-                return jsonify({'status': 'error', 'message': 'Photo required for geofenced check-in. Please capture a photo.'}), 200
+                return jsonify({'status': 'error', 'message': 'Photo required before check-in. Please capture a photo.'}), 200
             photo_url, photo_public_id = upload_to_cloudinary(image_data, user_id)
             if photo_url:
                 image_filename = photo_url
             else:
                 logger.warning(f"[CHECKIN] Photo upload failed for user {user_id}, allowing check-in without photo")
-        elif has_geofence and not CLOUDINARY_CONFIGURED:
-            logger.warning(f"[CHECKIN] Geofenced user {user_id} but Cloudinary not configured, skipping photo")
+        else:
+            logger.warning(f"[CHECKIN] Cloudinary not configured, skipping photo upload for user {user_id}")
 
         # Get Address
         address = "Unknown Location"
