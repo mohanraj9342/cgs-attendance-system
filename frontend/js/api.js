@@ -43,7 +43,7 @@ async function apiCall(endpoint, options = {}) {
       const data = await response.json();
       
       
-      if (!response.ok && response.status === 401) {
+      if (!response.ok && response.status === 401 && !url.includes('/login')) {
         localStorage.removeItem("userId");
         localStorage.removeItem("username");
         localStorage.removeItem("role");
@@ -84,18 +84,23 @@ async function apiCall(endpoint, options = {}) {
  * User Authentication
  */
 async function login(username, password, role) {
+  if (username) username = username.trim();
   
   const result = await apiCall("/login", {
     method: "POST",
     body: JSON.stringify({ username, password, role })
   });
   
-  if (!result.success) {
-    return { success: false, error: result.error || "Login failed" };
+  if (!result) {
+    return { success: false, message: "Invalid username or password", error: "Invalid username or password" };
   }
   
+  if (!result.success) {
+    const errMsg = (result.data && result.data.message) || result.error || "Invalid username or password";
+    return { success: false, message: errMsg, error: errMsg };
+  }
   
-  if (result.data.success) {
+  if (result.data && result.data.success) {
     // Store user data in localStorage (backend returns at top level of result.data)
     localStorage.setItem("userId", result.data.user_id || username);
     localStorage.setItem("username", result.data.username || username);
@@ -106,7 +111,8 @@ async function login(username, password, role) {
     return returnValue;
   }
   
-  return { success: false, error: result.data.message || "Login failed" };
+  const errMsg = (result.data && result.data.message) || "Invalid username or password";
+  return { success: false, message: errMsg, error: errMsg };
 }
 
 /**
