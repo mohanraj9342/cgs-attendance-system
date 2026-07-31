@@ -4,7 +4,7 @@ let checkInMap = null;
 let userMarker = null;
 let cameraStream = null;
 let capturedPhotoBase64 = null;
-let userRequiresPhoto = false;
+let userRequiresPhoto = true;
 // -- Init --
 document.addEventListener('DOMContentLoaded', () => {
   requireAuth();
@@ -116,10 +116,10 @@ async function loadAttendanceStatus() {
   const user = getCurrentUser();
   const statusDiv = document.getElementById('attendanceStatus');
   try {
-    // Check if user requires photo (geofenced)
+    // Check if user requires photo (all employees require photo)
     const sessionRes = await apiCall('/session');
     if (sessionRes && sessionRes.success && sessionRes.data && sessionRes.data.session) {
-      userRequiresPhoto = sessionRes.data.session.requires_photo || false;
+      userRequiresPhoto = sessionRes.data.session.requires_photo !== false;
     }
 
     const res = await apiCall('/api/employee/attendance?user_id=' + user.userId);
@@ -143,10 +143,8 @@ async function loadAttendanceStatus() {
         document.getElementById('btnCheckIn').style.display = '';
         document.getElementById('btnCheckOut').style.display = 'none';
         
-        // Show camera UI if photo is required
-        if (userRequiresPhoto) {
-          showCameraUI();
-        }
+        // Show camera UI for photo capture before check-in
+        showCameraUI();
       }
     }
   } catch (err) {
