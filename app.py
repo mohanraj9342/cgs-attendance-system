@@ -648,7 +648,7 @@ def home():
 def login():
     # Accept both JSON and form data
     if request.is_json:
-        data = request.get_json()
+        data = request.get_json() or {}
         username = data.get('username')
         password = data.get('password')
         requested_role = data.get('role', 'employee')
@@ -658,6 +658,9 @@ def login():
         password = request.form.get('password')
         requested_role = request.form.get('role', 'employee')
         is_json_request = False
+
+    if username:
+        username = username.strip()
 
     try:
         conn = get_db_connection()
@@ -700,11 +703,7 @@ def login():
                     return redirect(url_for('dashboard'))
         else:
             conn.close()
-            # Return JSON for API requests, render template for form submissions
-            if is_json_request:
-                return jsonify({'success': False, 'message': f'Invalid {requested_role} credentials!'}), 401
-            else:
-                return jsonify({'success': False, 'message': f'Invalid {requested_role} credentials!'}), 401
+            return jsonify({'success': False, 'message': 'Invalid username or password'}), 401
             
     except Exception as e:
         logger.error(f"Login error: {e}")
