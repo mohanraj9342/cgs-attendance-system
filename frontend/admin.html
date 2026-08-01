@@ -9,6 +9,8 @@
 </head>
 <body>
   <div class="app-layout">
+    <!-- Mobile sidebar overlay -->
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
 
     <!-- Sidebar -->
     <aside class="sidebar" id="sidebar">
@@ -148,7 +150,8 @@
           </div>
 
           <div class="card">
-            <div class="card-body">
+            <div class="card-body" style="padding:0;">
+              <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -159,6 +162,7 @@
                   <tr><td colspan="5" class="table-empty">Loading...</td></tr>
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>
@@ -181,7 +185,8 @@
 
           <div class="card">
             <div class="card-header"><h3>Attendance Records</h3></div>
-            <div class="card-body">
+            <div class="card-body" style="padding:0;">
+              <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -192,6 +197,7 @@
                   <tr><td colspan="8" class="table-empty">Loading...</td></tr>
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>
@@ -206,7 +212,8 @@
                 <input type="text" id="employeeWiseSearch" placeholder="Search employees..." oninput="filterEmployeeWise(this.value)">
               </div>
             </div>
-            <div class="card-body">
+            <div class="card-body" style="padding:0;">
+              <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -217,6 +224,7 @@
                   <tr><td colspan="4" class="table-empty">Loading...</td></tr>
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>
@@ -231,7 +239,8 @@
                 <button class="btn btn-sm btn-warning" onclick="filterLeaves('pending')">Pending</button>
               </div>
             </div>
-            <div class="card-body">
+            <div class="card-body" style="padding:0;">
+              <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -242,6 +251,7 @@
                   <tr><td colspan="7" class="table-empty">Loading...</td></tr>
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>
@@ -250,7 +260,8 @@
         <div class="section-content" id="section-wfh">
           <div class="card">
             <div class="card-header"><h3>Work From Home Requests</h3></div>
-            <div class="card-body">
+            <div class="card-body" style="padding:0;">
+              <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -261,6 +272,7 @@
                   <tr><td colspan="6" class="table-empty">Loading...</td></tr>
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>
@@ -272,7 +284,8 @@
               <h3>Manage Holidays</h3>
               <button class="btn btn-primary btn-sm" onclick="openModal('addHolidayModal')">Add Holiday</button>
             </div>
-            <div class="card-body">
+            <div class="card-body" style="padding:0;">
+              <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr><th>Holiday Name</th><th>Date</th><th>Actions</th></tr>
@@ -281,6 +294,7 @@
                   <tr><td colspan="3" class="table-empty">Loading...</td></tr>
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>

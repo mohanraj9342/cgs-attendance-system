@@ -31,6 +31,9 @@ function showSection(section, btn) {
   if (section === 'mark') { initCheckInMap(); loadAttendanceStatus(); }
   if (section === 'history') loadAttendanceHistory();
   if (section === 'requests') loadMyRequests();
+
+  // Auto-close sidebar on mobile after nav click
+  closeSidebar();
 }
 
 // -- Toast --
@@ -43,7 +46,17 @@ function toast(msg, type) {
   setTimeout(() => d.remove(), 4000);
 }
 
-function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebarOverlay');
+  sidebar.classList.toggle('open');
+  overlay.classList.toggle('active');
+}
+
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebarOverlay').classList.remove('active');
+}
 function handleLogout() { if (confirm('Are you sure you want to logout?')) logout(); }
 
 // ==================== HOME DASHBOARD ====================

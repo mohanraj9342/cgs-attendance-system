@@ -31,6 +31,9 @@ function showSection(section, btn) {
   if (section === 'wfh') loadWfhData();
 
   if (section === 'holidays') loadHolidayData();
+
+  // Auto-close sidebar on mobile after nav click
+  closeSidebar();
 }
 
 // -- Toast --
@@ -50,7 +53,17 @@ function openCreateEmployeeModal() { openModal('createEmployeeModal'); }
 function openAddHolidayModal() { openModal('addHolidayModal'); }
 
 // -- Toggle sidebar on mobile --
-function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebarOverlay');
+  sidebar.classList.toggle('open');
+  overlay.classList.toggle('active');
+}
+
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebarOverlay').classList.remove('active');
+}
 
 // -- Logout --
 function handleLogout() { if (confirm('Are you sure you want to logout?')) logout(); }
