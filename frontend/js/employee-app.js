@@ -456,14 +456,14 @@ async function loadAttendanceHistory() {
         tbody.innerHTML = '<tr><td colspan="6" class="table-empty">No attendance records</td></tr>';
       } else {
         tbody.innerHTML = records.map(r => {
-          let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
+          let outAddress = r.check_out_time ? formatAddressMultiline(r.check_out_address) : '--';
           return `<tr>
           <td>${r.date}</td>
           <td>${formatTime(r.check_in_time) || '--'}</td>
           <td>${formatTime(r.check_out_time) || '--'}</td>
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
-          <td style="font-size:0.8rem">${formatAddress(r.check_in_address)}</td>
-          <td style="font-size:0.8rem">${outAddress}</td>
+          <td style="font-size:0.8rem; line-height:1.4;">${formatAddressMultiline(r.check_in_address)}</td>
+          <td style="font-size:0.8rem; line-height:1.4;">${outAddress}</td>
         </tr>`;
         }).join('');
       }
