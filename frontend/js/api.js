@@ -300,8 +300,6 @@ const AdminAPI = {
   getSites,
   createSite,
   toggleSite,
-  getGeofenceRequests,
-  reviewGeofenceRequest,
   getVisitRequests,
   updateVisitRequest,
   getRemoteRequests,
@@ -310,10 +308,7 @@ const AdminAPI = {
   reviewLeaveRequest,
   getHolidays,
   createHoliday,
-  deleteHoliday,
-  getGeofenceAssignments,
-  createGeofenceAssignment,
-  deleteGeofenceAssignment
+  deleteHoliday
 };
 
 // Employee API methods
