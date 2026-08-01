@@ -2184,9 +2184,18 @@ def checkout():
         
         
         
-        # Save photo (DISABLED - Demo Mode)
+        # Upload photo to Cloudinary for checkout
         image_filename = None
-        # Photo saving is disabled in demo mode
+        if CLOUDINARY_CONFIGURED:
+            if not image_data:
+                return jsonify({'status': 'error', 'message': 'Photo required before check-out. Please capture a photo.'}), 400
+            photo_url, photo_public_id = upload_to_cloudinary(image_data, user_id)
+            if photo_url:
+                image_filename = photo_url
+            else:
+                logger.warning(f"[CHECKOUT] Photo upload failed for user {user_id}, allowing check-out without photo")
+        else:
+            logger.warning(f"[CHECKOUT] Cloudinary not configured, skipping photo upload for user {user_id}")
         
         # Get address with fallback
         address = 'Location pending'
