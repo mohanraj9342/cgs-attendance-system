@@ -227,14 +227,15 @@ async function openEmployeeProfile(userId, employeeName) {
         let checkinPhotoHtml = r.image_path_checkin ? `<span style="cursor:pointer; font-size:1.1rem; margin-right:4px;" title="View Check-In Photo" onclick="viewPhotoModal('${r.image_path_checkin}', 'Check-In Photo — ${employeeName}', 'Date: ${r.date || ''} | Time: ${formatTime(r.check_in_time) || ''}')">📥📷</span>` : '';
         let checkoutPhotoHtml = r.image_path_checkout ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo" onclick="viewPhotoModal('${r.image_path_checkout}', 'Check-Out Photo — ${employeeName}', 'Date: ${r.date || ''} | Time: ${formatTime(r.check_out_time) || ''}')">📤📷</span>` : '';
         
+        let checkinLoc = formatAddress(r.check_in_address);
         return `<tr>
         <td>${r.date || ''}</td>
         <td>${formatTime(r.check_in_time) || '--'}</td>
         <td>${formatTime(r.check_out_time) || '--'}</td>
         <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
-        <td style="font-size:0.8rem">${formatAddress(r.check_in_address)}</td>
-        <td style="font-size:0.8rem">${outAddress}</td>
-        <td>${checkinPhotoHtml}${checkoutPhotoHtml}</td>
+        <td style="font-size:0.75rem; max-width:150px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${checkinLoc}">${checkinLoc}</td>
+        <td style="font-size:0.75rem; max-width:150px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${outAddress}">${outAddress}</td>
+        <td><div style="display:flex; gap:4px; align-items:center; justify-content:center;">${checkinPhotoHtml}${checkoutPhotoHtml}</div></td>
       </tr>`;
       }).join('');
     }
@@ -384,19 +385,21 @@ async function loadAttendanceData() {
       } else {
         tbody.innerHTML = filtered.map((r, index) => {
           let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
+          let checkinLoc = formatAddress(r.check_in_address);
           return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
           <td>${formatTime(r.check_in_time) || '--'}</td>
-          <td>${r.attendance_type || 'Regular'}</td>
           <td>${formatTime(r.check_out_time) || '--'}</td>
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
-          <td style="font-size:0.8rem">${formatAddress(r.check_in_address)}</td>
-          <td style="font-size:0.8rem">${outAddress}</td>
+          <td style="font-size:0.75rem; max-width:180px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${checkinLoc}">${checkinLoc}</td>
+          <td style="font-size:0.75rem; max-width:180px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${outAddress}">${outAddress}</td>
           <td style="position:relative;" class="action-cell">
-            <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
-            ${r.image_path_checkin ? '<span style="cursor:pointer; font-size:1.1rem; margin-left:4px;" title="View Check-In Photo" onclick="viewCheckinPhoto(' + index + ')">📥📷</span>' : ''}
-            ${r.image_path_checkout ? '<span style="cursor:pointer; font-size:1.1rem; margin-left:4px;" title="View Check-Out Photo" onclick="viewCheckoutPhoto(' + index + ')">📤📷</span>' : ''}
+            <div style="display:inline-flex; align-items:center; gap:4px;">
+              <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
+              ${r.image_path_checkin ? '<span style="cursor:pointer; font-size:1.1rem;" title="View Check-In Photo" onclick="viewCheckinPhoto(' + index + ')">📥📷</span>' : ''}
+              ${r.image_path_checkout ? '<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo" onclick="viewCheckoutPhoto(' + index + ')">📤📷</span>' : ''}
+            </div>
             <div id="attMenu_${index}" style="display:none; position:absolute; right:10px; top:100%; background:white; border:1px solid #ddd; box-shadow:0 4px 6px rgba(0,0,0,0.1); border-radius:4px; z-index:1000; padding:5px; min-width:160px; text-align:left;">
               <a href="#" onclick="showEmployeeOnMap(${index}); return false;" style="display:block; padding:8px 10px; color:#333; text-decoration:none; font-size:0.85rem; border-radius:3px;">📍 Show on Map</a>
               ${r.image_path_checkin ? '<a href="#" onclick="viewCheckinPhoto(' + index + '); return false;" style="display:block; padding:8px 10px; color:#333; text-decoration:none; font-size:0.85rem; border-radius:3px;">📥 View Check-In Photo</a>' : ''}
