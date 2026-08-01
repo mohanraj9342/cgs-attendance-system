@@ -339,7 +339,7 @@ async function loadAttendanceHistory() {
     if (res && res.success) {
       const records = res.data || [];
       if (records.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No attendance records</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="table-empty">No attendance records</td></tr>';
       } else {
         tbody.innerHTML = records.map(r => {
           let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
@@ -350,13 +350,12 @@ async function loadAttendanceHistory() {
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td style="font-size:0.8rem">${formatAddress(r.check_in_address)}</td>
           <td style="font-size:0.8rem">${outAddress}</td>
-          <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : r.geofence_status === 'outside_time' ? 'pending' : r.geofence_status === 'valid' ? 'success' : 'secondary'}" ${(!r.geofence_status || r.geofence_status === 'unassigned') ? 'style="background-color: #6c757d; color: white;"' : ''}>${r.geofence_status === 'violation' ? 'Outside' : r.geofence_status === 'outside_time' ? 'Late' : r.geofence_status === 'valid' ? 'Valid' : 'Not Assigned'}</span></td>
         </tr>`;
         }).join('');
       }
     }
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Failed to load</td></tr>';
   }
 }
 

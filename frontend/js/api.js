@@ -84,7 +84,7 @@ async function apiCall(endpoint, options = {}) {
  * User Authentication
  */
 async function login(username, password, role) {
-  if (username) username = username.trim();
+
   
   const result = await apiCall("/login", {
     method: "POST",
@@ -92,11 +92,11 @@ async function login(username, password, role) {
   });
   
   if (!result) {
-    return { success: false, message: "Invalid username or password", error: "Invalid username or password" };
+    return { success: false, message: "username or password is wrong", error: "username or password is wrong" };
   }
   
   if (!result.success) {
-    const errMsg = (result.data && result.data.message) || result.error || "Invalid username or password";
+    const errMsg = (result.data && result.data.message) || result.error || "username or password is wrong";
     return { success: false, message: errMsg, error: errMsg };
   }
   
@@ -111,7 +111,7 @@ async function login(username, password, role) {
     return returnValue;
   }
   
-  const errMsg = (result.data && result.data.message) || "Invalid username or password";
+  const errMsg = (result.data && result.data.message) || "username or password is wrong";
   return { success: false, message: errMsg, error: errMsg };
 }
 
@@ -173,16 +173,7 @@ async function toggleSite(siteId) {
   });
 }
 
-async function getGeofenceRequests() {
-  return apiCall("/api/admin/geofence-requests");
-}
 
-async function reviewGeofenceRequest(requestId, decision) {
-  return apiCall(`/api/admin/geofence-requests/${requestId}`, {
-    method: "POST",
-    body: JSON.stringify({ decision })
-  });
-}
 
 async function getVisitRequests() {
   return apiCall("/api/admin/visit-requests");
@@ -298,26 +289,7 @@ async function getAttendanceData(userId) {
  * API Namespace Objects (for cleaner code organization)
  */
 
-async function getGeofenceAssignments() {
-  return apiCall('/api/admin/geofence-assignments');
-}
 
-async function createGeofenceAssignment(userId, siteId, assignedDate, startTime, endTime) {
-  return apiCall('/api/admin/geofence-assignments', {
-    method: 'POST',
-    body: JSON.stringify({ 
-      user_id: userId, 
-      site_id: siteId, 
-      assigned_date: assignedDate,
-      start_time: startTime, 
-      end_time: endTime 
-    })
-  });
-}
-
-async function deleteGeofenceAssignment(assignmentId) {
-  return apiCall('/api/admin/geofence-assignments/' + assignmentId, { method: 'DELETE' });
-}
 
 // Admin API methods
 const AdminAPI = {

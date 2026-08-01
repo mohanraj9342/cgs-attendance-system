@@ -57,9 +57,7 @@
 
         <li class="nav-section">Settings</li>
         <li class="nav-item">
-          <button class="nav-link" onclick="showSection('geofence', this)" id="nav-geofence">
-            <span class="nav-icon">&#128205;</span> Geofence
-          </button>
+
         </li>
         <li class="nav-item">
           <button class="nav-link" onclick="showSection('holidays', this)" id="nav-holidays">
@@ -117,13 +115,7 @@
                 <div class="stat-label">Pending Requests</div>
               </div>
             </div>
-            <div class="stat-card">
-              <div class="stat-icon blue">&#128205;</div>
-              <div>
-                <div class="stat-value" id="statGeofenceAlerts">-</div>
-                <div class="stat-label">Geofence Alerts</div>
-              </div>
-            </div>
+            
           </div>
 
           <div class="card" style="margin-top: 1.5rem;">
@@ -134,7 +126,7 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Employee</th><th>Date</th><th>Check In</th><th>Geofence Status</th>
+                    <th>Employee</th><th>Date</th><th>Check In</th><th>Status</th>
                   </tr>
                 </thead>
                 <tbody id="recentAttendanceBody">
@@ -193,7 +185,7 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Employee</th><th>Date</th><th>Check In</th><th>Check Out</th><th>Duration</th><th>Check In Location</th><th>Check Out Location</th><th>Geofence Status</th><th>Actions</th>
+                    <th>Employee</th><th>Date</th><th>Check In</th><th>Status</th><th>Check Out</th><th>Duration</th><th>Check In Location</th><th>Check Out Location</th><th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="attendanceTableBody">
@@ -273,95 +265,6 @@
           </div>
         </div>
 
-        <!-- ==================== GEOFENCE SECTION ==================== -->
-        <div class="section-content" id="section-geofence">
-
-
-          <!-- Employee Geofence Assignments -->
-          <div class="card mt-2">
-            <div class="card-header"><h3>Employee Geofence Assignments</h3></div>
-            <div class="card-body">
-              <p class="text-muted mb-2">Assign employees to specific geofence locations with mandatory timings.</p>
-              
-              <div class="form-row mb-2">
-                <div class="form-group" style="flex: 1;">
-                  <label class="form-label">Select Employees</label>
-                  <div id="assignEmployeeCheckboxes" style="height: 250px; overflow-y: auto; border: 1px solid #ccc; border-radius: 4px; padding: 10px; background: #fff;">
-                    <!-- Checkboxes populated via JS -->
-                  </div>
-                </div>
-                
-                <div class="form-group" style="flex: 2;">
-                  <label class="form-label">Search City / Location</label>
-                  <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                    <input type="text" class="form-input" id="citySearchInput" placeholder="e.g. Chennai">
-                    <button class="btn btn-primary" onclick="searchCityForSite()">Search</button>
-                  </div>
-                  
-                  <div class="map-container" id="siteCreationMap" style="height: 300px; border-radius: 8px; border: 1px solid #ddd;"></div>
-                </div>
-              </div>
-
-              <div class="form-row mb-2">
-                <div class="form-group">
-                  <label class="form-label">Location Name</label>
-                  <input type="text" class="form-input" id="newSiteName" placeholder="e.g. Main Branch">
-                </div>
-                <div class="form-group">
-                  <label class="form-label">Radius (meters)</label>
-                  <input type="number" step="1" class="form-input" id="newSiteRadius" placeholder="e.g. 200" value="200" onchange="updateSiteCreationRadius()">
-                </div>
-              </div>
-              
-              <!-- Hidden fields for lat/lon updated by the map marker -->
-              <input type="hidden" id="newSiteLat">
-              <input type="hidden" id="newSiteLon">
-              
-              <div class="form-row mb-2">
-                <div class="form-group">
-                  <label class="form-label">Assign For Date</label>
-                  <input type="date" class="form-input" id="assignDate">
-                </div>
-                <div class="form-group">
-                  <label class="form-label">Mandatory From Time</label>
-                  <input type="time" class="form-input" id="assignStartTime" value="09:00">
-                </div>
-                <div class="form-group">
-                  <label class="form-label">Mandatory To Time</label>
-                  <input type="time" class="form-input" id="assignEndTime" value="18:00">
-                </div>
-              </div>
-              
-              <button class="btn btn-primary mt-1" onclick="assignEmployeeGeofence()">Assign Geofence</button>
-            </div>
-          </div>
-
-          <!-- Current Assignments Table -->
-          <div class="card mt-2">
-            <div class="card-header"><h3>Current Assignments</h3></div>
-            <div class="card-body" style="padding:0; max-height:400px; overflow-y:auto;">
-              <table class="data-table" style="margin:0;">
-                <thead>
-                  <tr><th>Employee</th><th>Site</th><th>Date</th><th>From</th><th>To</th><th>Status</th><th>Actions</th></tr>
-                </thead>
-                <tbody id="assignmentsTableBody">
-                  <tr><td colspan="6" class="table-empty">Loading...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-        </div>
-
-        <!-- ==================== HOLIDAYS SECTION ==================== -->
-        <div class="section-content" id="section-holidays">
-          <div class="flex justify-between items-center mb-2">
-            <h3>Company Holidays</h3>
-            <button class="btn btn-primary" onclick="openAddHolidayModal()">+ Add Holiday</button>
-          </div>
-          <div class="card">
-            <div class="card-body">
-              <table class="data-table">
                 <thead>
                   <tr><th>Holiday Name</th><th>Date</th><th>Actions</th></tr>
                 </thead>

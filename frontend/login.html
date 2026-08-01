@@ -141,14 +141,14 @@
     employeeForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       console.log("[Login] Employee form submitted");
-      await handleLogin(employeeUsername.value.trim(), employeePassword.value, "employee");
+      await handleLogin(employeeUsername.value, employeePassword.value, "employee");
     });
 
     // Handle admin login
     adminForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       console.log("[Login] Admin form submitted");
-      await handleLogin(adminUsername.value.trim(), adminPassword.value, "admin");
+      await handleLogin(adminUsername.value, adminPassword.value, "admin");
     });
 
     // Login handler
@@ -178,7 +178,7 @@
             window.location.href = role === "admin" ? "/admin.html" : "/dashboard.html";
           }, 1000);
         } else {
-          const errorMsg = (result && (result.message || result.error)) || "Invalid username or password";
+          const errorMsg = (result && (result.message || result.error)) || "username or password is wrong";
           console.error("[Login] Login failed:", errorMsg);
           showError(errorMsg);
           

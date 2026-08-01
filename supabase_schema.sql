@@ -10,7 +10,6 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT,
     phone TEXT,
     department TEXT DEFAULT 'General',
-    geofence_status TEXT DEFAULT 'none',
     compoff_balance INTEGER DEFAULT 0,
     work_mode TEXT DEFAULT 'Office',
     remote_address TEXT,
@@ -45,7 +44,6 @@ CREATE TABLE IF NOT EXISTS attendance (
     check_out_timestamp TIMESTAMP,
     duration_minutes INTEGER,
     status TEXT DEFAULT 'pending',
-    geofence_status TEXT DEFAULT 'valid',
     attendance_type TEXT DEFAULT 'Regular',
     image_path_checkin TEXT,
     image_path_checkout TEXT,
@@ -68,19 +66,6 @@ CREATE TABLE IF NOT EXISTS leaves (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 4. Create geofence_requests table
-CREATE TABLE IF NOT EXISTS geofence_requests (
-    request_id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    request_date DATE NOT NULL,
-    latitude REAL,
-    longitude REAL,
-    location_name TEXT,
-    reason TEXT,
-    status TEXT DEFAULT 'pending',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
 
 -- 5. Create compoff_requests table
 CREATE TABLE IF NOT EXISTS compoff_requests (
@@ -156,19 +141,6 @@ CREATE TABLE IF NOT EXISTS company_settings (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 11. Create geofence_assignments table
-CREATE TABLE IF NOT EXISTS geofence_assignments (
-    assignment_id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
-    assigned_date DATE NOT NULL,
-    start_time TIME NOT NULL DEFAULT '09:00',
-    end_time TIME NOT NULL DEFAULT '18:00',
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(user_id, assigned_date)
-);
 
 -- 12. Create holidays table
 CREATE TABLE IF NOT EXISTS holidays (
