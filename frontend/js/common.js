@@ -9,6 +9,13 @@ function formatAddress(addr) {
   return addr;
 }
 
+// Format address for multi-line HTML display
+function formatAddressMultiline(addr) {
+  let formatted = formatAddress(addr);
+  if (formatted === 'Location pending' || formatted === '--') return formatted;
+  return formatted.split(',').map(s => s.trim()).filter(s => s).join(',<br>');
+}
+
 // Get geolocation
 async function getLocation() {
     return new Promise((resolve, reject) => {

@@ -237,17 +237,19 @@ async function openEmployeeProfile(userId, employeeName) {
       let ename = (employeeName || '').toLowerCase();
       attBody.innerHTML = attList.slice(0, 60).map(r => {
         let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
+        let outAddressMultiline = r.check_out_time ? formatAddressMultiline(r.check_out_address) : '--';
         let checkinPhotoHtml = r.image_path_checkin ? `<span style="cursor:pointer; font-size:1.1rem; margin-right:4px;" title="View Check-In Photo" onclick="viewPhotoModal('${r.image_path_checkin}', 'Check-In Photo — ${employeeName}', 'Date: ${r.date || ''} | Time: ${formatTime(r.check_in_time) || ''}')">📥📷</span>` : '';
         let checkoutPhotoHtml = r.image_path_checkout ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo" onclick="viewPhotoModal('${r.image_path_checkout}', 'Check-Out Photo — ${employeeName}', 'Date: ${r.date || ''} | Time: ${formatTime(r.check_out_time) || ''}')">📤📷</span>` : '';
         
         let checkinLoc = formatAddress(r.check_in_address);
+        let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
         return `<tr>
         <td>${r.date || ''}</td>
         <td>${formatTime(r.check_in_time) || '--'}</td>
         <td>${formatTime(r.check_out_time) || '--'}</td>
         <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
-        <td style="font-size:0.75rem; max-width:150px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${checkinLoc}">${checkinLoc}</td>
-        <td style="font-size:0.75rem; max-width:150px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${outAddress}">${outAddress}</td>
+        <td style="font-size:0.75rem; line-height:1.4;" title="${checkinLoc}">${checkinLocMultiline}</td>
+        <td style="font-size:0.75rem; line-height:1.4;" title="${outAddress}">${outAddressMultiline}</td>
         <td><div style="display:flex; gap:4px; align-items:center; justify-content:center;">${checkinPhotoHtml}${checkoutPhotoHtml}</div></td>
       </tr>`;
       }).join('');
@@ -398,15 +400,17 @@ async function loadAttendanceData() {
       } else {
         tbody.innerHTML = filtered.map((r, index) => {
           let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
+          let outAddressMultiline = r.check_out_time ? formatAddressMultiline(r.check_out_address) : '--';
           let checkinLoc = formatAddress(r.check_in_address);
+          let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
           return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
           <td>${formatTime(r.check_in_time) || '--'}</td>
           <td>${formatTime(r.check_out_time) || '--'}</td>
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
-          <td style="font-size:0.75rem; max-width:180px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${checkinLoc}">${checkinLoc}</td>
-          <td style="font-size:0.75rem; max-width:180px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${outAddress}">${outAddress}</td>
+          <td style="font-size:0.75rem; line-height:1.4;" title="${checkinLoc}">${checkinLocMultiline}</td>
+          <td style="font-size:0.75rem; line-height:1.4;" title="${outAddress}">${outAddressMultiline}</td>
           <td style="position:relative;" class="action-cell">
             <div style="display:inline-flex; align-items:center; gap:4px;">
               <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
