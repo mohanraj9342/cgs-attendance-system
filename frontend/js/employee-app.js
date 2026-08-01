@@ -5,6 +5,8 @@ let userMarker = null;
 let cameraStream = null;
 let capturedPhotoBase64 = null;
 let userRequiresPhoto = true;
+let checkoutCameraStream = null;
+let capturedCheckoutPhotoBase64 = null;
 // -- Init --
 document.addEventListener('DOMContentLoaded', () => {
   requireAuth();
@@ -133,11 +135,13 @@ async function loadAttendanceStatus() {
         document.getElementById('btnCheckIn').style.display = 'none';
         document.getElementById('btnCheckOut').style.display = 'none';
         hideCameraUI();
+        hideCheckoutCameraUI();
       } else if (todayRecord && todayRecord.check_in_time) {
         statusDiv.innerHTML = '<p style="color:#0984e3;font-weight:600">Checked in at ' + formatTime(todayRecord.check_in_time) + '. Ready to check out.</p>';
         document.getElementById('btnCheckIn').style.display = 'none';
         document.getElementById('btnCheckOut').style.display = '';
         hideCameraUI();
+        showCheckoutCameraUI();
       } else {
         statusDiv.innerHTML = '<p class="text-muted">You have not checked in today. Click the button below to check in with your current location.</p>';
         document.getElementById('btnCheckIn').style.display = '';
@@ -145,6 +149,7 @@ async function loadAttendanceStatus() {
         
         // Show camera UI for photo capture before check-in
         showCameraUI();
+        hideCheckoutCameraUI();
       }
     }
   } catch (err) {
@@ -241,6 +246,92 @@ function stopCamera() {
   capturedPhotoBase64 = null;
 }
 
+// ==================== CHECKOUT CAMERA FUNCTIONS ====================
+function showCheckoutCameraUI() {
+  const container = document.getElementById('checkoutCameraContainer');
+  if (container) {
+    container.style.display = 'block';
+    startCheckoutCamera();
+  }
+}
+
+function hideCheckoutCameraUI() {
+  const container = document.getElementById('checkoutCameraContainer');
+  if (container) container.style.display = 'none';
+  stopCheckoutCamera();
+}
+
+async function startCheckoutCamera() {
+  try {
+    const video = document.getElementById('checkoutCameraVideo');
+    if (!video) return;
+    
+    checkoutCameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } }
+    });
+    video.srcObject = checkoutCameraStream;
+    video.style.display = 'block';
+    document.getElementById('checkoutPhotoPreview').style.display = 'none';
+    document.getElementById('btnCheckoutCapturePhoto').style.display = '';
+    document.getElementById('btnCheckoutRetakePhoto').style.display = 'none';
+  } catch (err) {
+    toast('Camera access denied. Please allow camera permission.', 'error');
+    hideCheckoutCameraUI();
+  }
+}
+
+function captureCheckoutPhoto() {
+  const video = document.getElementById('checkoutCameraVideo');
+  const canvas = document.getElementById('checkoutCameraCanvas');
+  if (!video || !canvas) return;
+  
+  canvas.width = 480;
+  canvas.height = 480;
+  const ctx = canvas.getContext('2d');
+  
+  // Center-crop the video frame to a square
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const size = Math.min(vw, vh);
+  const sx = (vw - size) / 2;
+  const sy = (vh - size) / 2;
+  ctx.drawImage(video, sx, sy, size, size, 0, 0, 480, 480);
+  
+  capturedCheckoutPhotoBase64 = canvas.toDataURL('image/jpeg', 0.7);
+  
+  // Show preview
+  document.getElementById('checkoutCapturedPhoto').src = capturedCheckoutPhotoBase64;
+  document.getElementById('checkoutPhotoPreview').style.display = '';
+  document.getElementById('btnCheckoutCapturePhoto').style.display = 'none';
+  document.getElementById('btnCheckoutRetakePhoto').style.display = '';
+  document.getElementById('checkoutPhotoRequiredMsg').style.display = 'none';
+  
+  // Hide video
+  video.style.display = 'none';
+  
+  toast('Photo captured! You can now check out.', 'success');
+}
+
+function retakeCheckoutPhoto() {
+  capturedCheckoutPhotoBase64 = null;
+  document.getElementById('checkoutPhotoPreview').style.display = 'none';
+  document.getElementById('btnCheckoutCapturePhoto').style.display = '';
+  document.getElementById('btnCheckoutRetakePhoto').style.display = 'none';
+  document.getElementById('checkoutPhotoRequiredMsg').style.display = '';
+  
+  const video = document.getElementById('checkoutCameraVideo');
+  if (video) video.style.display = 'block';
+  startCheckoutCamera();
+}
+
+function stopCheckoutCamera() {
+  if (checkoutCameraStream) {
+    checkoutCameraStream.getTracks().forEach(track => track.stop());
+    checkoutCameraStream = null;
+  }
+  capturedCheckoutPhotoBase64 = null;
+}
+
 async function performCheckIn() {
   const btn = document.getElementById('btnCheckIn');
   
@@ -298,23 +389,33 @@ async function performCheckIn() {
 
 async function performCheckOut() {
   const btn = document.getElementById('btnCheckOut');
+  
+  // Check if photo is captured
+  if (!capturedCheckoutPhotoBase64) {
+    toast('Please capture a photo before checking out', 'error');
+    return;
+  }
+  
   btn.disabled = true;
   btn.textContent = 'Getting location...';
 
   try {
     const location = await getLocation();
-    btn.textContent = 'Checking out...';
+    btn.textContent = 'Uploading photo & checking out...';
 
     const res = await apiCall('/checkout', {
       method: 'POST',
       body: JSON.stringify({
         latitude: location.latitude,
-        longitude: location.longitude
+        longitude: location.longitude,
+        image: capturedCheckoutPhotoBase64
       })
     });
 
     if (res && res.success && res.data && res.data.success !== false) {
       toast('Checked out successfully!', 'success');
+      stopCheckoutCamera();
+      hideCheckoutCameraUI();
       loadAttendanceStatus();
       loadHomeDashboard();
     } else {

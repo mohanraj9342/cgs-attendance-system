@@ -137,6 +137,22 @@
                   </div>
                   <p id="photoRequiredMsg" style="font-size:0.8rem; color:#e17055; text-align:center; margin-top:0.3rem;">⚠️ Photo is required before check-in</p>
                 </div>
+                <!-- Checkout Camera Capture UI (required for all employees before check-out) -->
+                <div id="checkoutCameraContainer" style="display:none; margin-bottom:1rem;">
+                  <div style="position:relative; border-radius:12px; overflow:hidden; background:#000; max-width:320px; margin:0 auto;">
+                    <video id="checkoutCameraVideo" autoplay playsinline style="width:100%; border-radius:12px; display:block;"></video>
+                    <canvas id="checkoutCameraCanvas" style="display:none;"></canvas>
+                  </div>
+                  <div id="checkoutPhotoPreview" style="display:none; margin-top:0.5rem; text-align:center;">
+                    <img id="checkoutCapturedPhoto" style="max-width:200px; border-radius:8px; border:2px solid #e17055;" />
+                    <p style="font-size:0.8rem; color:#e17055; margin-top:0.3rem;">✅ Photo captured!</p>
+                  </div>
+                  <div style="text-align:center; margin-top:0.5rem;">
+                    <button class="btn btn-sm btn-outline" id="btnCheckoutCapturePhoto" onclick="captureCheckoutPhoto()" style="margin-right:0.5rem;">📸 Capture Photo</button>
+                    <button class="btn btn-sm btn-outline" id="btnCheckoutRetakePhoto" onclick="retakeCheckoutPhoto()" style="display:none;">🔄 Retake</button>
+                  </div>
+                  <p id="checkoutPhotoRequiredMsg" style="font-size:0.8rem; color:#e17055; text-align:center; margin-top:0.3rem;">⚠️ Photo is required before check-out</p>
+                </div>
 
                 <div class="mb-2">
                   <button class="btn btn-primary btn-lg w-full" id="btnCheckIn" onclick="performCheckIn()">Check In</button>
