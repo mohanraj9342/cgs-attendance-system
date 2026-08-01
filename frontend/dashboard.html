@@ -9,6 +9,8 @@
 </head>
 <body>
   <div class="app-layout">
+    <!-- Mobile sidebar overlay -->
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
 
     <!-- Sidebar -->
     <aside class="sidebar" id="sidebar">
@@ -174,7 +176,8 @@
         <div class="section-content" id="section-history">
           <div class="card">
             <div class="card-header"><h3>My Attendance History</h3></div>
-            <div class="card-body">
+            <div class="card-body" style="padding:0;">
+              <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr><th>Date</th><th>Check In</th><th>Check Out</th><th>Duration</th><th>Check In Location</th><th>Check Out Location</th></tr>
@@ -183,6 +186,7 @@
                   <tr><td colspan="6" class="table-empty">Loading...</td></tr>
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>
@@ -247,7 +251,8 @@
         <div class="section-content" id="section-requests">
           <div class="card mb-2">
             <div class="card-header"><h3>My Leave Requests</h3></div>
-            <div class="card-body">
+            <div class="card-body" style="padding:0;">
+              <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr><th>Type</th><th>From</th><th>To</th><th>Reason</th><th>Status</th></tr>
@@ -256,11 +261,13 @@
                   <tr><td colspan="5" class="table-empty">Loading...</td></tr>
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
           <div class="card">
             <div class="card-header"><h3>My WFH Requests</h3></div>
-            <div class="card-body">
+            <div class="card-body" style="padding:0;">
+              <div class="table-responsive">
               <table class="data-table">
                 <thead>
                   <tr><th>From</th><th>To</th><th>Reason</th><th>Status</th></tr>
@@ -269,6 +276,7 @@
                   <tr><td colspan="4" class="table-empty">Loading...</td></tr>
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>
