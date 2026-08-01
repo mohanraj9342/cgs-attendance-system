@@ -1,8 +1,7 @@
 /* Admin Dashboard Application Logic */
 
 let attendanceMap = null;
-let geofenceMap = null;
-let geofenceCircle = null;
+
 let allEmployees = [];
 
 // -- Init --
@@ -23,14 +22,14 @@ function showSection(section, btn) {
   document.getElementById('section-' + section).classList.add('active');
   if (btn) btn.classList.add('active');
 
-  const titles = {overview:'Dashboard',employees:'Employees',attendance:'Attendance',leaves:'Leave Requests',wfh:'WFH Requests',geofence:'Geofence Settings',holidays:'Holidays'};
+  const titles = {overview:'Dashboard',employees:'Employees',attendance:'Attendance',leaves:'Leave Requests',wfh:'WFH Requests',holidays:'Holidays', 'employee-wise': 'Employee-Wise Attendance'};
   document.getElementById('pageTitle').textContent = titles[section] || 'Dashboard';
 
-  if (section === 'employees') loadEmployeesList();
+  if (section === 'employees' || section === 'employee-wise') loadEmployeesList();
   if (section === 'attendance') { loadAttendanceData(); initAttendanceMap(); }
   if (section === 'leaves') loadLeaveData();
   if (section === 'wfh') loadWfhData();
-  if (section === 'geofence') { initSiteMap(); loadGeofenceAssignments(); populateAssignmentDropdowns(); }
+
   if (section === 'holidays') loadHolidayData();
 }
 
@@ -87,9 +86,6 @@ async function loadOverview() {
         </tr>`).join('');
       }
 
-      // Geofence alerts
-      const alerts = records.filter(r => r.geofence_status === 'violation' && r.date === today);
-      document.getElementById('statGeofenceAlerts').textContent = alerts.length;
     }
 
     // Pending requests count
@@ -392,7 +388,6 @@ async function loadAttendanceData() {
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td style="font-size:0.8rem">${formatAddress(r.check_in_address)}</td>
           <td style="font-size:0.8rem">${outAddress}</td>
-          <td><span class="badge badge-${r.geofence_status === 'violation' ? 'danger' : r.geofence_status === 'outside_time' ? 'pending' : r.geofence_status === 'valid' ? 'success' : 'secondary'}" ${(!r.geofence_status || r.geofence_status === 'unassigned') ? 'style="background-color: #6c757d; color: white;"' : ''}>${r.geofence_status === 'violation' ? 'Outside' : r.geofence_status === 'outside_time' ? 'Late' : r.geofence_status === 'valid' ? 'Valid' : 'Not Assigned'}</span></td>
           <td style="position:relative;" class="action-cell">
             <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
             ${r.image_path_checkin ? '<span style="cursor:pointer; font-size:1.1rem; margin-left:4px;" title="View Photo" onclick="viewCheckinPhoto(' + index + ')">📷</span>' : ''}
@@ -443,7 +438,7 @@ function showEmployeeOnMap(index) {
   let plotted = false;
   
   if (r.check_in_latitude && r.check_in_longitude) {
-    const color = r.geofence_status === 'violation' ? 'red' : 'green';
+    const color = 'green';
     const icon = L.divIcon({ className: '', html: `<div style="width:12px;height:12px;background:${color};border-radius:50%;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></div>` });
     L.marker([r.check_in_latitude, r.check_in_longitude], { icon })
       .bindPopup(`<strong>${r.employee_name} (Check-in)</strong><br>${r.date}<br>${formatTime(r.check_in_time) || ''}`)
@@ -677,269 +672,3 @@ async function searchCityForSite() {
 
 
 
-// ==================== GEOFENCE ASSIGNMENTS ====================
-
-async function loadGeofenceAssignments() {
-  const tbody = document.getElementById('assignmentsTableBody');
-  if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Loading...</td></tr>';
-  
-  try {
-    const res = await apiCall('/api/admin/geofence-assignments');
-    if (res && res.success) {
-      const list = res.data.data || res.data || [];
-      if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No assignments yet</td></tr>';
-      } else {
-        tbody.innerHTML = list.map(a => {
-          // Format time strings to 12-hour
-          let fromTime = a.start_time || '09:00';
-          let toTime = a.end_time || '18:00';
-          // Remove seconds if present (e.g. "09:00:00" -> "09:00")
-          fromTime = fromTime.substring(0, 5);
-          toTime = toTime.substring(0, 5);
-          
-          return `<tr>
-            <td>${a.employee_name || 'Unknown'}</td>
-            <td>${a.site_name || 'Unknown'}</td>
-            <td>${a.assigned_date || '--'}</td>
-            <td>${formatTimeTo12h(fromTime)}</td>
-            <td>${formatTimeTo12h(toTime)}</td>
-            <td><span class="badge badge-${a.is_active ? 'success' : 'pending'}">${a.is_active ? 'Active' : 'Inactive'}</span></td>
-            <td><button class="btn btn-sm btn-danger" onclick="removeGeofenceAssignment(${a.assignment_id})">Remove</button></td>
-          </tr>`;
-        }).join('');
-      }
-    }
-  } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load</td></tr>';
-  }
-}
-
-// Helper to convert "09:00" to "09:00 AM"
-function formatTimeTo12h(timeStr) {
-  if (!timeStr) return '--';
-  const parts = timeStr.split(':');
-  let h = parseInt(parts[0]);
-  const m = parts[1] || '00';
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  h = h % 12 || 12;
-  return h + ':' + m + ' ' + ampm;
-}
-
-async function populateAssignmentDropdowns() {
-  const empContainer = document.getElementById('assignEmployeeCheckboxes');
-  if (!empContainer) return;
-  
-  try {
-    const empRes = await apiCall('/api/admin/employees');
-    if (empRes && empRes.success) {
-      const employees = empRes.data.data || empRes.data || [];
-      const empContainer = document.getElementById('assignEmployeeCheckboxes');
-      if (empContainer) {
-        empContainer.innerHTML = employees.filter(e => e.role === 'employee').map(e => `
-          <div style="margin-bottom: 5px;">
-            <label style="cursor: pointer; display: flex; align-items: center; gap: 8px;">
-              <input type="checkbox" value="${e.user_id}" style="width: 16px; height: 16px;">
-              <span>${e.employee_name || e.username} (${e.username})</span>
-            </label>
-          </div>
-        `).join('');
-      }
-    }
-  } catch (e) { /* ignore */ }
-  
-  await loadSites();
-}
-
-async function loadSites() {
-  try {
-    const siteRes = await apiCall('/api/admin/sites');
-    if (siteRes && siteRes.success) {
-      const sites = siteRes.data.data || siteRes.data || [];
-      const siteSelect = document.getElementById('assignSite');
-      if (siteSelect) {
-        siteSelect.innerHTML = '<option value="">-- Select Site --</option>' +
-          sites.filter(s => s.is_active !== false).map(s => 
-            `<option value="${s.id}">${s.site_name} ${s.site_address ? `(${s.site_address})` : ''}</option>`
-          ).join('');
-      }
-      
-      const sitesTable = document.getElementById('sitesTableBody');
-      if (sitesTable) {
-        if (sites.length === 0) {
-          sitesTable.innerHTML = '<tr><td colspan="4" class="table-empty">No sites found</td></tr>';
-        } else {
-          sitesTable.innerHTML = sites.map(s => `
-            <tr>
-              <td>${s.site_name}</td>
-              <td>${s.site_radius || 200}m</td>
-              <td>${s.site_lat}, ${s.site_lon}</td>
-              <td>
-                <button class="btn btn-sm btn-outline" style="color:red; border-color:red;" onclick="deleteSite(${s.id})">Delete</button>
-              </td>
-            </tr>
-          `).join('');
-        }
-      }
-    }
-  } catch (e) { /* ignore */ }
-}
-
-async function createSite() {
-  const name = document.getElementById('newSiteName').value;
-  const radius = document.getElementById('newSiteRadius').value;
-  const lat = document.getElementById('newSiteLat').value;
-  const lon = document.getElementById('newSiteLon').value;
-  
-  if (!name || !lat || !lon) { toast('Please fill in Site Name, Latitude, and Longitude', 'error'); return; }
-  
-  const res = await apiCall('/api/admin/sites', {
-    method: 'POST',
-    body: JSON.stringify({ site_name: name, site_radius: radius, site_lat: lat, site_lon: lon })
-  });
-  
-  if (res && res.success) {
-    toast('Site created successfully', 'success');
-    document.getElementById('newSiteName').value = '';
-    document.getElementById('newSiteRadius').value = '';
-    document.getElementById('newSiteLat').value = '';
-    document.getElementById('newSiteLon').value = '';
-    loadSites();
-  } else {
-    toast(res?.data?.message || 'Failed to create site', 'error');
-  }
-}
-
-async function deleteSite(id) {
-  if (!confirm('Are you sure you want to delete/deactivate this site?')) return;
-  const res = await apiCall(`/api/admin/sites/${id}/toggle`, { method: 'POST' });
-  if (res && res.success) {
-    toast('Site removed', 'success');
-    loadSites();
-  } else {
-    toast('Failed to remove site', 'error');
-  }
-}
-
-async function assignEmployeeGeofence() {
-  const checkboxes = document.querySelectorAll('#assignEmployeeCheckboxes input[type="checkbox"]:checked');
-  const userIds = Array.from(checkboxes).map(cb => cb.value);
-  
-  const siteName = document.getElementById('newSiteName').value;
-  const radius = document.getElementById('newSiteRadius').value;
-  const lat = document.getElementById('newSiteLat').value;
-  const lon = document.getElementById('newSiteLon').value;
-  
-  const assignDate = document.getElementById('assignDate').value;
-  const startTime = document.getElementById('assignStartTime').value;
-  const endTime = document.getElementById('assignEndTime').value;
-  
-  if (userIds.length === 0) { toast('Please select at least one employee', 'error'); return; }
-  
-  if (!siteName || !lat || !lon) {
-    let missing = [];
-    if (!siteName) missing.push("Location Name");
-    if (!lat) missing.push("Latitude (Map Pin)");
-    if (!lon) missing.push("Longitude (Map Pin)");
-    toast('Missing fields: ' + missing.join(', '), 'error');
-    return;
-  }
-  if (!assignDate || !startTime || !endTime) { toast('Please set assignment date and mandatory timings', 'error'); return; }
-  
-  // 1. Create the Site
-  const siteRes = await apiCall('/api/admin/sites', {
-    method: 'POST',
-    body: JSON.stringify({ site_name: siteName, site_radius: radius, site_lat: lat, site_lon: lon })
-  });
-  
-  if (!siteRes || !siteRes.success || !siteRes.data || !siteRes.data.site_id) {
-    toast('Failed to create the geofence location', 'error');
-    return;
-  }
-  
-  const siteId = siteRes.data.site_id;
-  
-  // 2. Assign employees to this new site
-  let successCount = 0;
-  let failCount = 0;
-  
-  for (const userId of userIds) {
-    const res = await createGeofenceAssignment(userId, siteId, assignDate, startTime, endTime);
-    if (res && res.success) {
-      successCount++;
-    } else {
-      failCount++;
-      toast(`Failed for a user: ${res?.data?.message || 'Error'}`, 'error');
-    }
-  }
-  
-  if (successCount > 0) {
-    toast(`Successfully assigned ${successCount} employee(s) to ${siteName}`, 'success');
-    loadGeofenceAssignments();
-    // clear selection
-    document.querySelectorAll('#assignEmployeeCheckboxes input[type="checkbox"]').forEach(cb => cb.checked = false);
-    document.getElementById('newSiteName').value = '';
-    document.getElementById('assignDate').value = '';
-  }
-}
-
-async function removeGeofenceAssignment(assignmentId) {
-  if (!confirm('Remove this geofence assignment?')) return;
-  const res = await deleteGeofenceAssignment(assignmentId);
-  if (res && res.success) {
-    toast('Assignment removed', 'success');
-    loadGeofenceAssignments();
-  } else {
-    toast('Failed to remove assignment', 'error');
-  }
-}
-
-// ==================== HOLIDAYS ====================
-async function loadHolidayData() {
-  const tbody = document.getElementById('holidaysTableBody');
-  tbody.innerHTML = '<tr><td colspan="3" class="table-empty">Loading...</td></tr>';
-  try {
-    const res = await apiCall('/api/admin/holidays?year=' + new Date().getFullYear());
-    if (res && res.success) {
-      const list = res.data.data || res.data || [];
-      if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="3" class="table-empty">No holidays added</td></tr>';
-      } else {
-        tbody.innerHTML = list.map(h => `<tr>
-          <td>${h.holiday_name}</td>
-          <td>${h.holiday_date}</td>
-          <td><button class="btn btn-sm btn-danger" onclick="removeHoliday(${h.holiday_id})">Delete</button></td>
-        </tr>`).join('');
-      }
-    }
-  } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="3" class="table-empty">Failed to load</td></tr>';
-  }
-}
-
-async function createHolidayEntry() {
-  const name = document.getElementById('newHolidayName').value.trim();
-  const date = document.getElementById('newHolidayDate').value;
-  if (!name || !date) { toast('Please fill all fields', 'error'); return; }
-
-  const res = await apiCall('/api/admin/holidays', {
-    method: 'POST', body: JSON.stringify({ holiday_name: name, holiday_date: date })
-  });
-  if (res && res.success) {
-    toast('Holiday added', 'success');
-    closeModal('addHolidayModal');
-    loadHolidayData();
-  } else {
-    toast('Failed to add holiday', 'error');
-  }
-}
-
-async function removeHoliday(id) {
-  if (!confirm('Delete this holiday?')) return;
-  const res = await apiCall('/api/admin/holidays/' + id, { method: 'DELETE' });
-  if (res && res.success) {
-    toast('Holiday deleted', 'success');
-    loadHolidayData();
-  }
-}

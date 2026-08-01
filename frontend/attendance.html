@@ -182,12 +182,11 @@
                         <th>Check Out</th>
                         <th>Duration</th>
                         <th>Check In Location</th>
-                        <th>Geofence Status</th>
                     </tr>
                 </thead>
                 <tbody id="attendanceTable">
                     <tr>
-                        <td colspan="6" class="text-center py-4">
+                        <td colspan="5" class="text-center py-4">
                             <div class="spinner-border text-primary" role="status">
                                 <span class="visually-hidden">Loading...</span>
                             </div>
@@ -256,11 +255,6 @@
                     </td>
                     <td style="font-size: 13px; color: #666;">
                         ${record.check_in_location || '—'}
-                    </td>
-                    <td>
-                        <span class="status-badge ${record.geofence_status || 'pending'}">
-                            ${record.geofence_status === 'valid' ? '✓ Valid' : record.geofence_status === 'invalid' ? '✗ Invalid' : 'Pending'}
-                        </span>
                     </td>
                 </tr>
             `).join('');
