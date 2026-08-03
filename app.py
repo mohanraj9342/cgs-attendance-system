@@ -1681,7 +1681,7 @@ def get_employee_visit_requests():
                     'site_lat': s.get('latitude'),
                     'site_lon': s.get('longitude'),
                     'site_radius': (s.get('radius_km', 0.2) or 0.2) * 1000,
-                    'site_description': 'Geofence Site',
+                    'site_description': 'Company Site',
                     'is_active': s.get('status') == 'active'
                 })
             else:
@@ -1692,7 +1692,7 @@ def get_employee_visit_requests():
                     'site_lat': s[2],
                     'site_lon': s[3],
                     'site_radius': (s[4] or 0.2) * 1000,
-                    'site_description': 'Geofence Site',
+                    'site_description': 'Company Site',
                     'is_active': s[5] == 'active'
                 })
         
