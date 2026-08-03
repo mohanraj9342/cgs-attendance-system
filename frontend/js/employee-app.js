@@ -452,11 +452,17 @@ async function loadAttendanceHistory() {
     const res = await apiCall('/api/employee/attendance?user_id=' + user.userId);
     if (res && res.success) {
       const records = res.data || [];
+      window.currentAttendanceRecords = records;
       if (records.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="table-empty">No attendance records</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No attendance records</td></tr>';
       } else {
-        tbody.innerHTML = records.map(r => {
+        tbody.innerHTML = records.map((r, index) => {
           let outAddress = r.check_out_time ? formatAddressMultiline(r.check_out_address) : '--';
+          let photoIcons = '';
+          if (r.image_path_checkin) photoIcons += `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-right:4px;" onclick="viewCheckinPhoto(${index})" title="View Check-In Photo">📥📷</button>`;
+          if (r.image_path_checkout) photoIcons += `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem;" onclick="viewCheckoutPhoto(${index})" title="View Check-Out Photo">📤📷</button>`;
+          if (!photoIcons) photoIcons = '--';
+
           return `<tr>
           <td>${r.date}</td>
           <td>${formatTime(r.check_in_time) || '--'}</td>
@@ -464,13 +470,43 @@ async function loadAttendanceHistory() {
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td style="font-size:0.8rem; line-height:1.4;">${formatAddressMultiline(r.check_in_address)}</td>
           <td style="font-size:0.8rem; line-height:1.4;">${outAddress}</td>
+          <td>${photoIcons}</td>
         </tr>`;
         }).join('');
       }
     }
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Failed to load</td></tr>';
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load</td></tr>';
   }
+}
+
+// ==================== PHOTO VIEWER ====================
+function viewPhotoModal(url, title, info) {
+  document.getElementById('photoViewerImage').src = url;
+  document.getElementById('photoViewerTitle').textContent = title;
+  document.getElementById('photoViewerInfo').textContent = info;
+  openModal('photoViewerModal');
+}
+
+function viewCheckinPhoto(index) {
+  const records = window.currentAttendanceRecords || [];
+  const r = records[index];
+  if (!r || !r.image_path_checkin) {
+    showToast('No photo available for this record.', 'warning');
+    return;
+  }
+  viewPhotoModal(r.image_path_checkin, `Check-In Photo`, `Date: ${r.date || ''} | Time: ${formatTime(r.check_in_time) || ''}`);
+}
+
+function viewCheckoutPhoto(index) {
+  const records = window.currentAttendanceRecords || [];
+  const r = records[index];
+  if (!r || !r.image_path_checkout) {
+    showToast('No checkout photo available for this record.', 'warning');
+    return;
+  }
+  viewPhotoModal(r.image_path_checkout, `Check-Out Photo`, `Date: ${r.date || ''} | Time: ${formatTime(r.check_out_time) || ''}`);
 }
 
 // ==================== LEAVE REQUEST ====================
