@@ -716,3 +716,73 @@ async function searchCityForSite() {
 
 
 
+
+// ==================== HOLIDAYS ====================
+
+async function loadHolidayData() {
+  const tbody = document.getElementById('holidaysTableBody');
+  tbody.innerHTML = '<tr><td colspan="3" class="table-empty">Loading...</td></tr>';
+  
+  try {
+    const res = await apiCall('/api/admin/holidays');
+    if (res && res.success) {
+      const holidays = res.data.holidays || [];
+      if (holidays.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="table-empty">No holidays found</td></tr>';
+      } else {
+        tbody.innerHTML = holidays.map(h => `<tr>
+          <td>${h.holiday_name}</td>
+          <td>${h.holiday_date}</td>
+          <td>
+            <button class="btn btn-sm btn-outline" style="color:var(--danger); border-color:var(--danger);" onclick="deleteHoliday(${h.holiday_id}, '${h.holiday_name}')">Delete</button>
+          </td>
+        </tr>`).join('');
+      }
+    } else {
+      tbody.innerHTML = '<tr><td colspan="3" class="table-empty">Failed to load</td></tr>';
+    }
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="3" class="table-empty">Error loading holidays</td></tr>';
+  }
+}
+
+async function createHolidayEntry() {
+  const name = document.getElementById('newHolidayName').value.trim();
+  const date = document.getElementById('newHolidayDate').value;
+  
+  if (!name || !date) {
+    toast('Please enter holiday name and date', 'warning');
+    return;
+  }
+  
+  try {
+    const res = await apiCall('/api/admin/holidays', 'POST', { holiday_name: name, holiday_date: date });
+    if (res && res.success) {
+      toast('Holiday added successfully', 'success');
+      closeModal('addHolidayModal');
+      document.getElementById('newHolidayName').value = '';
+      document.getElementById('newHolidayDate').value = '';
+      loadHolidayData();
+    } else {
+      toast(res?.message || 'Failed to add holiday', 'error');
+    }
+  } catch (err) {
+    toast('Error adding holiday', 'error');
+  }
+}
+
+async function deleteHoliday(id, name) {
+  if (!confirm(`Are you sure you want to delete the holiday "${name}"?`)) return;
+  
+  try {
+    const res = await apiCall('/api/admin/holidays/' + id, 'DELETE');
+    if (res && res.success) {
+      toast('Holiday deleted', 'success');
+      loadHolidayData();
+    } else {
+      toast(res?.message || 'Failed to delete', 'error');
+    }
+  } catch (err) {
+    toast('Error deleting holiday', 'error');
+  }
+}
