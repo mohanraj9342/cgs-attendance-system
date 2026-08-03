@@ -729,3 +729,10 @@ async function loadEmployeeHolidays() {
     tbody.innerHTML = '<tr><td colspan="2" class="table-empty">Error loading holidays</td></tr>';
   }
 }
+
+// ==================== UTILS ====================
+function getStatusBadge(status) {
+  status = (status || 'pending').toLowerCase();
+  const map = { pending: 'warning', approved: 'success', rejected: 'danger', cancelled: 'secondary' };
+  return `<span class="badge badge-${map[status] || 'secondary'}">${status.charAt(0).toUpperCase() + status.slice(1)}</span>`;
+}
