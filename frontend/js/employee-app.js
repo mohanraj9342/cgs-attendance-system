@@ -476,7 +476,6 @@ async function loadAttendanceHistory() {
       }
     }
   } catch (err) {
-  } catch (err) {
     tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load</td></tr>';
   }
 }
