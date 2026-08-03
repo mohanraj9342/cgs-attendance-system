@@ -657,19 +657,7 @@ img { max-width: 100%; height: auto; }
 .section-content { display: none; }
 .section-content.active { display: block; animation: fadeIn 0.3s ease; }
 
-/* --- Geofence Alert --- */
-.geofence-alert {
-  background: rgba(214,48,49,0.08);
-  border: 1px solid rgba(214,48,49,0.2);
-  border-left: 4px solid #d63031;
-  border-radius: var(--radius-sm);
-  padding: 12px 16px;
-  margin-bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.85rem;
-}
+
 
 /* --- Utility Classes --- */
 .text-center { text-align: center; }
