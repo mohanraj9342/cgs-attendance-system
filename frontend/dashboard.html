@@ -51,6 +51,11 @@
             <span class="nav-icon">&#128203;</span> My Requests
           </button>
         </li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('holidays', this)" id="nav-holidays">
+            <span class="nav-icon">&#127881;</span> Holidays
+          </button>
+        </li>
       </ul>
       <div class="sidebar-footer">
         <div class="sidebar-user">
@@ -282,6 +287,30 @@
         </div>
 
       </div>
+
+      <!-- HOLIDAYS SECTION -->
+      <div class="section-content" id="section-holidays">
+        <div class="card">
+          <div class="card-header">
+            <h3>Company Holidays</h3>
+          </div>
+          <div class="card-body" style="padding:0;">
+            <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th><th>Holiday Name</th>
+                </tr>
+              </thead>
+              <tbody id="employeeHolidaysTableBody">
+                <tr><td colspan="2" class="table-empty">Loading holidays...</td></tr>
+              </tbody>
+            </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </main>
   </div>
 

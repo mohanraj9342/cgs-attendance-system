@@ -2672,6 +2672,36 @@ def review_leave_request(leave_id):
         logger.error(f"Review leave request error: {e}")
         return jsonify({'success': False, 'message': f'Error processing leave request: {str(e)}'}), 500
 
+@app.route('/api/employee/holidays', methods=['GET'])
+@employee_required
+def get_employee_holidays():
+    """Get holidays for the year for employees"""
+    try:
+        year = int(request.args.get('year', date.today().year))
+        start_date = date(year, 1, 1)
+        end_date = date(year, 12, 31)
+
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT * FROM holidays 
+            WHERE holiday_date BETWEEN %s AND %s 
+            ORDER BY holiday_date
+        """, (start_date, end_date))
+        holidays = cursor.fetchall()
+        conn.close()
+
+        holidays_list = [dict(h) if isinstance(h, dict) else {
+            'holiday_id': h[0],
+            'holiday_date': h[1],
+            'holiday_name': h[2]
+        } for h in holidays]
+
+        return jsonify({'success': True, 'data': {'holidays': holidays_list, 'year': year}}), 200
+    except Exception as e:
+        logger.error(f"Get employee holidays error: {e}")
+        return jsonify({'success': False, 'message': f'Error loading holidays: {str(e)}'}), 500
+
 @app.route('/api/admin/holidays', methods=['GET'])
 @admin_required
 def get_holidays():

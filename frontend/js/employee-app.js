@@ -25,12 +25,13 @@ function showSection(section, btn) {
   document.getElementById('section-' + section).classList.add('active');
   if (btn) btn.classList.add('active');
 
-  const titles = {home:'Dashboard',mark:'Mark Attendance',history:'My Attendance',leave:'Apply Leave',wfh:'Work From Home',requests:'My Requests'};
+  const titles = {home:'Dashboard',mark:'Mark Attendance',history:'My Attendance',leave:'Apply Leave',wfh:'Work From Home',requests:'My Requests',holidays:'Company Holidays'};
   document.getElementById('pageTitle').textContent = titles[section] || 'Dashboard';
 
   if (section === 'mark') { initCheckInMap(); loadAttendanceStatus(); }
   if (section === 'history') loadAttendanceHistory();
   if (section === 'requests') loadMyRequests();
+  if (section === 'holidays') loadEmployeeHolidays();
 
   // Auto-close sidebar on mobile after nav click
   closeSidebar();
@@ -580,7 +581,7 @@ async function loadMyRequests() {
           <td>${l.start_date || ''}</td>
           <td>${l.end_date || ''}</td>
           <td style="font-size:0.85rem">${l.reason || '--'}</td>
-          <td><span class="badge badge-${l.status}">${l.status}</span></td>
+          <td>${getStatusBadge(l.status)}</td>
         </tr>`).join('');
       } else {
         leaveBody.innerHTML = '<tr><td colspan="5" class="table-empty">No leave requests</td></tr>';
@@ -702,5 +703,29 @@ function triggerBrowserNotification(title, body) {
         tag: 'attendance-reminder'
       });
     } catch (e) {}
+  }
+}
+
+// ==================== HOLIDAYS ====================
+async function loadEmployeeHolidays() {
+  const tbody = document.getElementById('employeeHolidaysTableBody');
+  tbody.innerHTML = '<tr><td colspan="2" class="table-empty">Loading holidays...</td></tr>';
+  try {
+    const res = await apiCall('/api/employee/holidays');
+    if (res && res.success) {
+      const holidays = res.data.holidays || [];
+      if (holidays.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="2" class="table-empty">No holidays found</td></tr>';
+      } else {
+        tbody.innerHTML = holidays.map(h => `<tr>
+          <td>${h.holiday_date}</td>
+          <td>${h.holiday_name}</td>
+        </tr>`).join('');
+      }
+    } else {
+      tbody.innerHTML = '<tr><td colspan="2" class="table-empty">Failed to load holidays</td></tr>';
+    }
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="2" class="table-empty">Error loading holidays</td></tr>';
   }
 }
