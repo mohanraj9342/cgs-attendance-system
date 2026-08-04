@@ -32,6 +32,7 @@ async function fetchHolidaysForDatePickers() {
 
 function initHolidayDatePickers() {
   const commonConfig = {
+    disableMobile: true,
     onDayCreate: function(dObj, dStr, fp, dayElem) {
       // Create local YYYY-MM-DD string
       const localDate = new Date(dayElem.dateObj.getTime() - (dayElem.dateObj.getTimezoneOffset() * 60000)).toISOString().split('T')[0];

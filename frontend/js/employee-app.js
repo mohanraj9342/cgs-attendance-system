@@ -9,6 +9,13 @@ let checkoutCameraStream = null;
 let capturedCheckoutPhotoBase64 = null;
 let companyHolidays = [];
 
+// ==================== UTILS (defined early so all functions can use it) ====================
+function getStatusBadge(status) {
+  status = (status || 'pending').toLowerCase();
+  const map = { pending: 'warning', approved: 'success', rejected: 'danger', cancelled: 'secondary' };
+  return `<span class="badge badge-${map[status] || 'secondary'}">${status.charAt(0).toUpperCase() + status.slice(1)}</span>`;
+}
+
 // -- Init --
 document.addEventListener('DOMContentLoaded', () => {
   requireAuth();
@@ -37,6 +44,7 @@ async function fetchHolidaysForDatePickers() {
 
 function initHolidayDatePickers() {
   const commonConfig = {
+    disableMobile: true,
     onDayCreate: function(dObj, dStr, fp, dayElem) {
       const localDate = new Date(dayElem.dateObj.getTime() - (dayElem.dateObj.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
       if (companyHolidays.includes(localDate)) {
@@ -621,9 +629,12 @@ async function loadMyRequests() {
       } else {
         leaveBody.innerHTML = '<tr><td colspan="5" class="table-empty">No leave requests</td></tr>';
       }
+    } else {
+      leaveBody.innerHTML = '<tr><td colspan="5" class="table-empty">No leave requests</td></tr>';
     }
   } catch (err) {
-    leaveBody.innerHTML = '<tr><td colspan="5" class="table-empty">Failed to load</td></tr>';
+    console.error('Leave requests error:', err);
+    leaveBody.innerHTML = '<tr><td colspan="5" class="table-empty">No leave requests</td></tr>';
   }
 
   // Load WFH requests
@@ -639,14 +650,17 @@ async function loadMyRequests() {
           <td>${w.start_date || ''}</td>
           <td>${w.end_date || ''}</td>
           <td style="font-size:0.85rem">${w.reason || '--'}</td>
-          <td><span class="badge badge-${w.status}">${w.status}</span></td>
+          <td>${getStatusBadge(w.status)}</td>
         </tr>`).join('');
       } else {
         wfhBody.innerHTML = '<tr><td colspan="4" class="table-empty">No WFH requests</td></tr>';
       }
+    } else {
+      wfhBody.innerHTML = '<tr><td colspan="4" class="table-empty">No WFH requests</td></tr>';
     }
   } catch (err) {
-    wfhBody.innerHTML = '<tr><td colspan="4" class="table-empty">Failed to load</td></tr>';
+    console.error('WFH requests error:', err);
+    wfhBody.innerHTML = '<tr><td colspan="4" class="table-empty">No WFH requests</td></tr>';
   }
 }
 
@@ -766,9 +780,3 @@ async function loadEmployeeHolidays() {
   }
 }
 
-// ==================== UTILS ====================
-function getStatusBadge(status) {
-  status = (status || 'pending').toLowerCase();
-  const map = { pending: 'warning', approved: 'success', rejected: 'danger', cancelled: 'secondary' };
-  return `<span class="badge badge-${map[status] || 'secondary'}">${status.charAt(0).toUpperCase() + status.slice(1)}</span>`;
-}
