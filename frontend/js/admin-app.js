@@ -52,6 +52,13 @@ function initHolidayDatePickers() {
       }
     });
   }
+  
+  if (document.getElementById('newHolidayDate')) {
+    flatpickr("#newHolidayDate", {
+      ...commonConfig,
+      minDate: "today"
+    });
+  }
 }
 
 

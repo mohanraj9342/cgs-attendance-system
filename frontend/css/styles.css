@@ -1037,9 +1037,9 @@ img { max-width: 100%; height: auto; }
 
 /* Flatpickr Holiday Customization */
 .flatpickr-day.holiday-date {
-  background: var(--danger) !important;
+  background: #d63031 !important;
   color: white !important;
-  border-color: var(--danger) !important;
+  border-color: #d63031 !important;
   font-weight: bold;
 }
 .flatpickr-day.holiday-date:hover {
