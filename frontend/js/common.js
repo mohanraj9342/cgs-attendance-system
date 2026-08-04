@@ -261,3 +261,141 @@ if (!document.querySelector("style[data-animations]")) {
     `;
     document.head.appendChild(style);
 }
+
+// ==================== ATTENDANCE GRID & EXCEL EXPORT HELPERS ====================
+
+/**
+ * Generates a complete continuous array of date objects for the past N days.
+ * Includes Present, Absent, Sunday, Holiday, Leave, and WFH statuses.
+ */
+function buildFullAttendanceGrid(attList = [], holidaysList = [], leaveList = [], wfhList = [], daysCount = 45) {
+  const result = [];
+  const today = new Date();
+  
+  // Index attendance by date string (YYYY-MM-DD)
+  const attMap = {};
+  (attList || []).forEach(r => {
+    if (r.date) attMap[r.date] = r;
+  });
+
+  // Index holidays by date string
+  const holidayMap = {};
+  (holidaysList || []).forEach(h => {
+    if (h.holiday_date) holidayMap[h.holiday_date] = h.holiday_name || 'Company Holiday';
+  });
+
+  // Approved Leaves
+  const approvedLeaves = (leaveList || []).filter(l => (l.status || '').toLowerCase() === 'approved');
+
+  // Approved WFH
+  const approvedWfhs = (wfhList || []).filter(w => (w.status || '').toLowerCase() === 'approved');
+
+  for (let i = 0; i < daysCount; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+
+    // Format local YYYY-MM-DD
+    const dateStr = new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+    const dayOfWeek = d.getDay(); // 0 is Sunday
+
+    if (attMap[dateStr]) {
+      // User marked attendance
+      const r = attMap[dateStr];
+      result.push({
+        date: dateStr,
+        dayName: d.toLocaleDateString('en-US', { weekday: 'short' }),
+        fullDateStr: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+        check_in_time: r.check_in_time,
+        check_out_time: r.check_out_time,
+        duration_minutes: r.duration_minutes,
+        check_in_address: r.check_in_address,
+        check_out_address: r.check_out_address,
+        image_path_checkin: r.image_path_checkin,
+        image_path_checkout: r.image_path_checkout,
+        status: r.check_out_time ? 'Completed' : 'Checked In',
+        statusType: 'present'
+      });
+    } else {
+      // No attendance record found for this date
+      let status = 'Absent';
+      let statusType = 'absent';
+
+      if (dayOfWeek === 0) {
+        status = 'Sunday';
+        statusType = 'sunday';
+      } else if (holidayMap[dateStr]) {
+        status = `Holiday: ${holidayMap[dateStr]}`;
+        statusType = 'holiday';
+      } else {
+        // Check if falls within approved leave
+        const matchingLeave = approvedLeaves.find(l => dateStr >= l.start_date && dateStr <= l.end_date);
+        if (matchingLeave) {
+          status = `Leave (${matchingLeave.leave_type || 'Approved'})`;
+          statusType = 'leave';
+        } else {
+          // Check if falls within approved WFH
+          const matchingWfh = approvedWfhs.find(w => dateStr >= w.start_date && dateStr <= w.end_date);
+          if (matchingWfh) {
+            status = 'WFH (Approved)';
+            statusType = 'wfh';
+          }
+        }
+      }
+
+      result.push({
+        date: dateStr,
+        dayName: d.toLocaleDateString('en-US', { weekday: 'short' }),
+        fullDateStr: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+        check_in_time: null,
+        check_out_time: null,
+        duration_minutes: null,
+        check_in_address: null,
+        check_out_address: null,
+        image_path_checkin: null,
+        image_path_checkout: null,
+        status: status,
+        statusType: statusType
+      });
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Downloads full attendance grid as CSV (Excel compatible)
+ */
+function downloadAttendanceAsCSV(filename, fullGrid) {
+  const headers = ['Date', 'Day', 'Status', 'Check In Time', 'Check Out Time', 'Duration', 'Check In Location', 'Check Out Location'];
+  const rows = [headers];
+
+  fullGrid.forEach(r => {
+    const checkIn = r.check_in_time ? formatTime(r.check_in_time) : '--';
+    const checkOut = r.check_out_time ? formatTime(r.check_out_time) : '--';
+    const duration = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
+    const checkInLoc = r.check_in_address ? formatAddress(r.check_in_address) : '--';
+    const checkOutLoc = r.check_out_address ? formatAddress(r.check_out_address) : '--';
+
+    rows.push([
+      `"${r.date}"`,
+      `"${r.dayName}"`,
+      `"${r.status}"`,
+      `"${checkIn}"`,
+      `"${checkOut}"`,
+      `"${duration}"`,
+      `"${checkInLoc.replace(/"/g, '""')}"`,
+      `"${checkOutLoc.replace(/"/g, '""')}"`
+    ]);
+  });
+
+  const csvContent = '\uFEFF' + rows.map(e => e.join(',')).join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+

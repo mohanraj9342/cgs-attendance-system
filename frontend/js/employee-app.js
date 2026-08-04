@@ -486,42 +486,113 @@ async function performCheckOut() {
   }
 }
 
-// ==================== ATTENDANCE HISTORY ====================
+window.myFullAttendanceGrid = [];
+
 async function loadAttendanceHistory() {
   const user = getCurrentUser();
   const tbody = document.getElementById('historyTableBody');
-  tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Loading...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Loading 45-day history...</td></tr>';
 
   try {
-    const res = await apiCall('/api/employee/attendance?user_id=' + user.userId);
-    if (res && res.success) {
-      const records = res.data || [];
-      window.currentAttendanceRecords = records;
-      if (records.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No attendance records</td></tr>';
-      } else {
-        tbody.innerHTML = records.map((r, index) => {
-          let outAddress = r.check_out_time ? formatAddressMultiline(r.check_out_address) : '--';
-          let photoIcons = '';
-          if (r.image_path_checkin) photoIcons += `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-right:4px;" onclick="viewCheckinPhoto(${index})" title="View Check-In Photo">📥📷</button>`;
-          if (r.image_path_checkout) photoIcons += `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem;" onclick="viewCheckoutPhoto(${index})" title="View Check-Out Photo">📤📷</button>`;
-          if (!photoIcons) photoIcons = '--';
+    const [attRes, holRes, leaveRes, wfhRes] = await Promise.all([
+      apiCall(`/api/employee/attendance?user_id=${user.userId}`),
+      apiCall(`/api/employee/holidays`),
+      apiCall(`/api/employee/leave-requests?user_id=${user.userId}`),
+      apiCall(`/api/employee/remote-requests?user_id=${user.userId}`)
+    ]);
 
-          return `<tr>
-          <td>${r.date}</td>
-          <td>${formatTime(r.check_in_time) || '--'}</td>
-          <td>${formatTime(r.check_out_time) || '--'}</td>
-          <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
-          <td style="font-size:0.8rem; line-height:1.4;">${formatAddressMultiline(r.check_in_address)}</td>
-          <td style="font-size:0.8rem; line-height:1.4;">${outAddress}</td>
+    // Parse attendance
+    const records = (attRes && attRes.success && Array.isArray(attRes.data)) ? attRes.data : ((attRes && Array.isArray(attRes)) ? attRes : []);
+    window.currentAttendanceRecords = records;
+
+    // Parse holidays
+    let holidaysList = [];
+    if (holRes && holRes.success) {
+      const respData = holRes.data.data || holRes.data;
+      holidaysList = respData.holidays || [];
+    }
+
+    // Parse leaves
+    let leaveList = [];
+    if (leaveRes && leaveRes.success) {
+      leaveList = leaveRes.data.data || leaveRes.data || [];
+    }
+
+    // Parse WFH
+    let wfhList = [];
+    if (wfhRes && wfhRes.success) {
+      wfhList = wfhRes.data.data || wfhRes.data || [];
+    }
+
+    // Build 45-day continuous grid
+    const fullGrid = buildFullAttendanceGrid(records, holidaysList, leaveList, wfhList, 45);
+    window.myFullAttendanceGrid = fullGrid;
+
+    if (fullGrid.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No attendance records</td></tr>';
+    } else {
+      tbody.innerHTML = fullGrid.map(r => {
+        let checkinPhotoHtml = r.image_path_checkin ? `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-right:4px;" onclick="viewPhotoModal('${r.image_path_checkin}', 'Check-In Photo', 'Date: ${r.date}')" title="View Check-In Photo">📥📷</button>` : '';
+        let checkoutPhotoHtml = r.image_path_checkout ? `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem;" onclick="viewPhotoModal('${r.image_path_checkout}', 'Check-Out Photo', 'Date: ${r.date}')" title="View Check-Out Photo">📤📷</button>` : '';
+        let photoIcons = (checkinPhotoHtml || checkoutPhotoHtml) ? `${checkinPhotoHtml}${checkoutPhotoHtml}` : '--';
+
+        let checkinTimeDisplay = r.check_in_time ? formatTime(r.check_in_time) : (r.statusType === 'present' ? '<span class="badge badge-success">Checked In</span>' : '--');
+        let checkoutTimeDisplay = r.check_out_time ? formatTime(r.check_out_time) : '--';
+        let durationDisplay = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
+        let checkinLocMultiline = r.check_in_address ? formatAddressMultiline(r.check_in_address) : '--';
+        let outAddressMultiline = r.check_out_address ? formatAddressMultiline(r.check_out_address) : '--';
+
+        let statusBadge = '';
+        if (r.statusType === 'present') {
+          statusBadge = '';
+        } else if (r.statusType === 'sunday') {
+          statusBadge = `<span class="badge badge-secondary" style="background:#8e44ad; color:white; font-size:0.8rem; padding:4px 8px;">Sunday</span>`;
+        } else if (r.statusType === 'holiday') {
+          statusBadge = `<span class="badge badge-danger" style="background:#e74c3c; color:white; font-size:0.8rem; padding:4px 8px;">${r.status}</span>`;
+        } else if (r.statusType === 'leave') {
+          statusBadge = `<span class="badge badge-info" style="background:#2980b9; color:white; font-size:0.8rem; padding:4px 8px;">${r.status}</span>`;
+        } else if (r.statusType === 'wfh') {
+          statusBadge = `<span class="badge badge-warning" style="background:#16a085; color:white; font-size:0.8rem; padding:4px 8px;">${r.status}</span>`;
+        } else { // absent
+          statusBadge = `<span class="badge badge-danger" style="background:#e74c3c; color:white; font-size:0.8rem; padding:4px 8px;">Absent</span>`;
+        }
+
+        if (r.statusType !== 'present') {
+          return `<tr style="background:${r.statusType === 'absent' ? '#fff5f5' : (r.statusType === 'sunday' ? '#f9f6fc' : '#f0f4f8')}">
+            <td><strong>${r.date}</strong> <span style="font-size:0.75rem; color:#888;">(${r.dayName})</span></td>
+            <td colspan="5" style="text-align:left; padding-left:15px;">${statusBadge}</td>
+            <td>--</td>
+          </tr>`;
+        }
+
+        return `<tr>
+          <td><strong>${r.date}</strong> <span style="font-size:0.75rem; color:#888;">(${r.dayName})</span></td>
+          <td>${checkinTimeDisplay}</td>
+          <td>${checkoutTimeDisplay}</td>
+          <td>${durationDisplay}</td>
+          <td style="font-size:0.8rem; line-height:1.4;">${checkinLocMultiline}</td>
+          <td style="font-size:0.8rem; line-height:1.4;">${outAddressMultiline}</td>
           <td>${photoIcons}</td>
         </tr>`;
-        }).join('');
-      }
+      }).join('');
     }
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load</td></tr>';
+    console.error('Error loading history:', err);
+    tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Failed to load attendance history</td></tr>';
   }
+}
+
+function downloadMyAttendanceExcel() {
+  if (!window.myFullAttendanceGrid || window.myFullAttendanceGrid.length === 0) {
+    toast('No attendance data available to download', 'warning');
+    return;
+  }
+  const user = getCurrentUser();
+  const empName = user.employeeName || user.username || 'Employee';
+  const cleanName = empName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = `My_Attendance_${cleanName}_Last45Days.csv`;
+  downloadAttendanceAsCSV(filename, window.myFullAttendanceGrid);
+  toast(`Downloaded 45-Day Attendance Excel`, 'success');
 }
 
 // ==================== PHOTO VIEWER ====================
