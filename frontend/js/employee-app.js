@@ -7,6 +7,8 @@ let capturedPhotoBase64 = null;
 let userRequiresPhoto = true;
 let checkoutCameraStream = null;
 let capturedCheckoutPhotoBase64 = null;
+let companyHolidays = [];
+
 // -- Init --
 document.addEventListener('DOMContentLoaded', () => {
   requireAuth();
@@ -14,9 +16,42 @@ document.addEventListener('DOMContentLoaded', () => {
   const user = getCurrentUser();
   document.getElementById('sidebarUserName').textContent = user.employeeName || user.username;
   document.getElementById('userAvatar').textContent = (user.employeeName || 'E')[0].toUpperCase();
-  loadHomeDashboard();
+  
+  fetchHolidaysForDatePickers().then(() => {
+    initHolidayDatePickers();
+    loadHomeDashboard();
+  });
+  
   initBrowserNotificationSystem();
 });
+
+async function fetchHolidaysForDatePickers() {
+  try {
+    const res = await apiCall('/api/employee/holidays');
+    if (res && res.success) {
+      const responseData = res.data.data || res.data;
+      companyHolidays = (responseData.holidays || []).map(h => h.holiday_date);
+    }
+  } catch(e) {}
+}
+
+function initHolidayDatePickers() {
+  const commonConfig = {
+    onDayCreate: function(dObj, dStr, fp, dayElem) {
+      const localDate = new Date(dayElem.dateObj.getTime() - (dayElem.dateObj.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+      if (companyHolidays.includes(localDate)) {
+        dayElem.classList.add('holiday-date');
+        dayElem.title = "Company Holiday";
+      }
+    }
+  };
+
+  if (document.getElementById('leaveFrom')) flatpickr("#leaveFrom", { ...commonConfig, minDate: "today" });
+  if (document.getElementById('leaveTo')) flatpickr("#leaveTo", { ...commonConfig, minDate: "today" });
+  if (document.getElementById('wfhFrom')) flatpickr("#wfhFrom", { ...commonConfig, minDate: "today" });
+  if (document.getElementById('wfhTo')) flatpickr("#wfhTo", { ...commonConfig, minDate: "today" });
+}
+
 
 // -- Section Navigation --
 function showSection(section, btn) {
