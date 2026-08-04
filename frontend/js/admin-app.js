@@ -3,6 +3,7 @@
 let attendanceMap = null;
 
 let allEmployees = [];
+let companyHolidays = [];
 
 // -- Init --
 document.addEventListener('DOMContentLoaded', () => {
@@ -11,9 +12,48 @@ document.addEventListener('DOMContentLoaded', () => {
   const user = getCurrentUser();
   document.getElementById('sidebarUserName').textContent = user.employeeName || user.username;
   document.getElementById('userAvatar').textContent = (user.employeeName || 'A')[0].toUpperCase();
-  document.getElementById('attendanceDate').valueAsDate = new Date();
-  loadOverview();
+  
+  // Initialize date pickers with holidays
+  fetchHolidaysForDatePickers().then(() => {
+    initHolidayDatePickers();
+    loadOverview();
+  });
 });
+
+async function fetchHolidaysForDatePickers() {
+  try {
+    const res = await apiCall('/api/admin/holidays');
+    if (res && res.success) {
+      const responseData = res.data.data || res.data;
+      companyHolidays = (responseData.holidays || []).map(h => h.holiday_date);
+    }
+  } catch(e) {}
+}
+
+function initHolidayDatePickers() {
+  const commonConfig = {
+    onDayCreate: function(dObj, dStr, fp, dayElem) {
+      // Create local YYYY-MM-DD string
+      const localDate = new Date(dayElem.dateObj.getTime() - (dayElem.dateObj.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+      if (companyHolidays.includes(localDate)) {
+        dayElem.classList.add('holiday-date');
+        dayElem.title = "Company Holiday";
+      }
+    }
+  };
+
+  // Initialize Admin Attendance Date picker
+  if (document.getElementById('attendanceDate')) {
+    flatpickr("#attendanceDate", {
+      ...commonConfig,
+      defaultDate: "today",
+      onChange: function(selectedDates, dateStr, instance) {
+        // Option to trigger update here, though there's a filter button in UI
+      }
+    });
+  }
+}
+
 
 // -- Section Navigation --
 function showSection(section, btn) {
@@ -766,7 +806,12 @@ async function createHolidayEntry() {
       closeModal('addHolidayModal');
       document.getElementById('newHolidayName').value = '';
       document.getElementById('newHolidayDate').value = '';
-      loadHolidayData();
+      
+      // Update global holidays array and flatpickr instances
+      fetchHolidaysForDatePickers().then(() => {
+        initHolidayDatePickers();
+        loadHolidayData();
+      });
     } else {
       toast(res?.message || 'Failed to add holiday', 'error');
     }
@@ -782,7 +827,12 @@ async function deleteHoliday(id, name) {
     const res = await apiCall('/api/admin/holidays/' + id, { method: 'DELETE' });
     if (res && res.success) {
       toast('Holiday deleted', 'success');
-      loadHolidayData();
+      
+      // Update global holidays array and flatpickr instances
+      fetchHolidaysForDatePickers().then(() => {
+        initHolidayDatePickers();
+        loadHolidayData();
+      });
     } else {
       toast(res?.message || 'Failed to delete', 'error');
     }

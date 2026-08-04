@@ -1034,3 +1034,15 @@ img { max-width: 100%; height: auto; }
 ::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #aaa; }
 
+
+/* Flatpickr Holiday Customization */
+.flatpickr-day.holiday-date {
+  background: var(--danger) !important;
+  color: white !important;
+  border-color: var(--danger) !important;
+  font-weight: bold;
+}
+.flatpickr-day.holiday-date:hover {
+  background: #c0392b !important;
+  border-color: #c0392b !important;
+}
