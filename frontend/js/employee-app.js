@@ -713,7 +713,8 @@ async function loadEmployeeHolidays() {
   try {
     const res = await apiCall('/api/employee/holidays');
     if (res && res.success) {
-      const holidays = res.data.holidays || [];
+      const responseData = res.data.data || res.data;
+      const holidays = responseData.holidays || [];
       if (holidays.length === 0) {
         tbody.innerHTML = '<tr><td colspan="2" class="table-empty">No holidays found</td></tr>';
       } else {

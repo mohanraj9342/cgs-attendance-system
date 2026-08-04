@@ -726,7 +726,8 @@ async function loadHolidayData() {
   try {
     const res = await apiCall('/api/admin/holidays');
     if (res && res.success) {
-      const holidays = res.data.holidays || [];
+      const responseData = res.data.data || res.data;
+      const holidays = responseData.holidays || [];
       if (holidays.length === 0) {
         tbody.innerHTML = '<tr><td colspan="3" class="table-empty">No holidays found</td></tr>';
       } else {
@@ -756,7 +757,10 @@ async function createHolidayEntry() {
   }
   
   try {
-    const res = await apiCall('/api/admin/holidays', 'POST', { holiday_name: name, holiday_date: date });
+    const res = await apiCall('/api/admin/holidays', {
+      method: 'POST',
+      body: JSON.stringify({ holiday_name: name, holiday_date: date })
+    });
     if (res && res.success) {
       toast('Holiday added successfully', 'success');
       closeModal('addHolidayModal');
@@ -775,7 +779,7 @@ async function deleteHoliday(id, name) {
   if (!confirm(`Are you sure you want to delete the holiday "${name}"?`)) return;
   
   try {
-    const res = await apiCall('/api/admin/holidays/' + id, 'DELETE');
+    const res = await apiCall('/api/admin/holidays/' + id, { method: 'DELETE' });
     if (res && res.success) {
       toast('Holiday deleted', 'success');
       loadHolidayData();
