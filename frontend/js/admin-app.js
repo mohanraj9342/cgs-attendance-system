@@ -266,48 +266,107 @@ function filterEmployeeWise(query) {
   renderEmployeeWise(filtered);
 }
 
+window.currentProfileFullGrid = [];
+window.currentProfileEmployeeName = '';
+
 async function openEmployeeProfile(userId, employeeName) {
+  window.currentProfileEmployeeName = employeeName;
   document.getElementById('profileModalTitle').textContent = `Profile: ${employeeName}`;
   document.getElementById('employeeProfileModal').classList.add('active');
   
   // Reset tables
-  document.getElementById('profileAttendanceBody').innerHTML = '<tr><td colspan="4" class="table-empty">Loading...</td></tr>';
+  document.getElementById('profileAttendanceBody').innerHTML = '<tr><td colspan="7" class="table-empty">Loading 45-day history...</td></tr>';
   document.getElementById('profileLeaveBody').innerHTML = '<tr><td colspan="3" class="table-empty">Loading...</td></tr>';
   document.getElementById('profileWfhBody').innerHTML = '<tr><td colspan="2" class="table-empty">Loading...</td></tr>';
 
-  // Fetch Attendance
   try {
-    const attRes = await apiCall(`/api/employee/attendance?user_id=${userId}`);
+    const [attRes, holRes, leaveRes, wfhRes] = await Promise.all([
+      apiCall(`/api/employee/attendance?user_id=${userId}`),
+      apiCall(`/api/admin/holidays`),
+      apiCall(`/api/employee/leave-requests?user_id=${userId}`),
+      apiCall(`/api/employee/remote-requests?user_id=${userId}`)
+    ]);
+
+    // Parse attendance
     const attList = (attRes && !attRes.success && Array.isArray(attRes)) ? attRes : (attRes && attRes.data ? attRes.data : []);
+
+    // Parse holidays
+    let holidaysList = [];
+    if (holRes && holRes.success) {
+      const respData = holRes.data.data || holRes.data;
+      holidaysList = respData.holidays || [];
+    }
+
+    // Parse leaves
+    let leaveList = [];
+    if (leaveRes && leaveRes.success) {
+      leaveList = leaveRes.data.data || leaveRes.data || [];
+    }
+
+    // Parse WFH
+    let wfhList = [];
+    if (wfhRes && wfhRes.success) {
+      wfhList = wfhRes.data.data || wfhRes.data || [];
+    }
+
+    // Build 45-day continuous grid
+    const fullGrid = buildFullAttendanceGrid(attList, holidaysList, leaveList, wfhList, 45);
+    window.currentProfileFullGrid = fullGrid;
+
+    // Render 45-day attendance table
     const attBody = document.getElementById('profileAttendanceBody');
-    if (attList.length === 0) attBody.innerHTML = '<tr><td colspan="7" class="table-empty">No records</td></tr>';
-    else {
-      let ename = (employeeName || '').toLowerCase();
-      attBody.innerHTML = attList.slice(0, 60).map(r => {
-        let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
-        let outAddressMultiline = r.check_out_time ? formatAddressMultiline(r.check_out_address) : '--';
-        let checkinPhotoHtml = r.image_path_checkin ? `<span style="cursor:pointer; font-size:1.1rem; margin-right:4px;" title="View Check-In Photo" onclick="viewPhotoModal('${r.image_path_checkin}', 'Check-In Photo — ${employeeName}', 'Date: ${r.date || ''} | Time: ${formatTime(r.check_in_time) || ''}')">📥📷</span>` : '';
-        let checkoutPhotoHtml = r.image_path_checkout ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo" onclick="viewPhotoModal('${r.image_path_checkout}', 'Check-Out Photo — ${employeeName}', 'Date: ${r.date || ''} | Time: ${formatTime(r.check_out_time) || ''}')">📤📷</span>` : '';
+    if (fullGrid.length === 0) {
+      attBody.innerHTML = '<tr><td colspan="7" class="table-empty">No records</td></tr>';
+    } else {
+      attBody.innerHTML = fullGrid.map(r => {
+        let checkinPhotoHtml = r.image_path_checkin ? `<span style="cursor:pointer; font-size:1.1rem; margin-right:4px;" title="View Check-In Photo" onclick="viewPhotoModal('${r.image_path_checkin}', 'Check-In Photo — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.check_in_time) || ''}')">📥📷</span>` : '';
+        let checkoutPhotoHtml = r.image_path_checkout ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo" onclick="viewPhotoModal('${r.image_path_checkout}', 'Check-Out Photo — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.check_out_time) || ''}')">📤📷</span>` : '';
         
-        let checkinLoc = formatAddress(r.check_in_address);
-        let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
+        let checkinTimeDisplay = r.check_in_time ? formatTime(r.check_in_time) : (r.statusType === 'present' ? '<span class="badge badge-success">Checked In</span>' : '--');
+        let checkoutTimeDisplay = r.check_out_time ? formatTime(r.check_out_time) : '--';
+        let durationDisplay = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
+        let checkinLoc = r.check_in_address ? formatAddress(r.check_in_address) : '--';
+        let checkinLocMultiline = r.check_in_address ? formatAddressMultiline(r.check_in_address) : '--';
+        let outAddress = r.check_out_address ? formatAddress(r.check_out_address) : '--';
+        let outAddressMultiline = r.check_out_address ? formatAddressMultiline(r.check_out_address) : '--';
+
+        // Badge styling for non-present status
+        let statusBadge = '';
+        if (r.statusType === 'present') {
+          statusBadge = '';
+        } else if (r.statusType === 'sunday') {
+          statusBadge = `<span class="badge badge-secondary" style="background:#8e44ad; color:white; font-size:0.8rem; padding:4px 8px;">Sunday</span>`;
+        } else if (r.statusType === 'holiday') {
+          statusBadge = `<span class="badge badge-danger" style="background:#e74c3c; color:white; font-size:0.8rem; padding:4px 8px;">${r.status}</span>`;
+        } else if (r.statusType === 'leave') {
+          statusBadge = `<span class="badge badge-info" style="background:#2980b9; color:white; font-size:0.8rem; padding:4px 8px;">${r.status}</span>`;
+        } else if (r.statusType === 'wfh') {
+          statusBadge = `<span class="badge badge-warning" style="background:#16a085; color:white; font-size:0.8rem; padding:4px 8px;">${r.status}</span>`;
+        } else { // absent
+          statusBadge = `<span class="badge badge-danger" style="background:#e74c3c; color:white; font-size:0.8rem; padding:4px 8px;">Absent</span>`;
+        }
+
+        if (r.statusType !== 'present') {
+          return `<tr style="background:${r.statusType === 'absent' ? '#fff5f5' : (r.statusType === 'sunday' ? '#f9f6fc' : '#f0f4f8')}">
+            <td><strong>${r.date}</strong> <span style="font-size:0.75rem; color:#888;">(${r.dayName})</span></td>
+            <td colspan="5" style="text-align:left; padding-left:15px;">${statusBadge}</td>
+            <td>--</td>
+          </tr>`;
+        }
+
         return `<tr>
-        <td>${r.date || ''}</td>
-        <td>${formatTime(r.check_in_time) || '--'}</td>
-        <td>${formatTime(r.check_out_time) || '--'}</td>
-        <td>${r.duration_minutes ? formatDuration(r.duration_minutes) : '--'}</td>
-        <td style="font-size:0.75rem; line-height:1.4;" title="${checkinLoc}">${checkinLocMultiline}</td>
-        <td style="font-size:0.75rem; line-height:1.4;" title="${outAddress}">${outAddressMultiline}</td>
-        <td><div style="display:flex; gap:4px; align-items:center; justify-content:center;">${checkinPhotoHtml}${checkoutPhotoHtml}</div></td>
-      </tr>`;
+          <td><strong>${r.date}</strong> <span style="font-size:0.75rem; color:#888;">(${r.dayName})</span></td>
+          <td>${checkinTimeDisplay}</td>
+          <td>${checkoutTimeDisplay}</td>
+          <td>${durationDisplay}</td>
+          <td style="font-size:0.75rem; line-height:1.4;" title="${checkinLoc}">${checkinLocMultiline}</td>
+          <td style="font-size:0.75rem; line-height:1.4;" title="${outAddress}">${outAddressMultiline}</td>
+          <td><div style="display:flex; gap:4px; align-items:center; justify-content:center;">${checkinPhotoHtml}${checkoutPhotoHtml}</div></td>
+        </tr>`;
       }).join('');
     }
-  } catch (e) { document.getElementById('profileAttendanceBody').innerHTML = '<tr><td colspan="7" class="table-empty">Error</td></tr>'; }
 
-  // Fetch Leaves
-  try {
-    const leaveRes = await apiCall(`/api/employee/leave-requests?user_id=${userId}`);
-    const leaveList = leaveRes && leaveRes.success ? (leaveRes.data.data || leaveRes.data || []) : [];
+    // Render Leaves
     const leaveBody = document.getElementById('profileLeaveBody');
     if (leaveList.length === 0) leaveBody.innerHTML = '<tr><td colspan="3" class="table-empty">No records</td></tr>';
     else {
@@ -317,12 +376,8 @@ async function openEmployeeProfile(userId, employeeName) {
         <td><span class="badge badge-${(r.status||'').toLowerCase()}">${r.status}</span></td>
       </tr>`).join('');
     }
-  } catch (e) { document.getElementById('profileLeaveBody').innerHTML = '<tr><td colspan="3" class="table-empty">Error</td></tr>'; }
 
-  // Fetch WFH
-  try {
-    const wfhRes = await apiCall(`/api/employee/remote-requests?user_id=${userId}`);
-    const wfhList = wfhRes && wfhRes.success ? (wfhRes.data.data || wfhRes.data || []) : [];
+    // Render WFH
     const wfhBody = document.getElementById('profileWfhBody');
     if (wfhList.length === 0) wfhBody.innerHTML = '<tr><td colspan="2" class="table-empty">No records</td></tr>';
     else {
@@ -331,7 +386,23 @@ async function openEmployeeProfile(userId, employeeName) {
         <td><span class="badge badge-${(r.status||'').toLowerCase()}">${r.status}</span></td>
       </tr>`).join('');
     }
-  } catch (e) { document.getElementById('profileWfhBody').innerHTML = '<tr><td colspan="2" class="table-empty">Error</td></tr>'; }
+
+  } catch (e) {
+    console.error('Error loading employee profile history:', e);
+    document.getElementById('profileAttendanceBody').innerHTML = '<tr><td colspan="7" class="table-empty">Error loading data</td></tr>';
+  }
+}
+
+function downloadCurrentProfileExcel() {
+  if (!window.currentProfileFullGrid || window.currentProfileFullGrid.length === 0) {
+    toast('No attendance data available to download', 'warning');
+    return;
+  }
+  const empName = window.currentProfileEmployeeName || 'Employee';
+  const cleanName = empName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = `Attendance_${cleanName}_Last45Days.csv`;
+  downloadAttendanceAsCSV(filename, window.currentProfileFullGrid);
+  toast(`Downloaded 45-Day Attendance Excel for ${empName}`, 'success');
 }
 
 async function createEmployee() {
