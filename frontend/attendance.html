@@ -6,6 +6,8 @@
     <title>Attendance History</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <link rel="stylesheet" href="/css/styles.css">
     <style>
         body {
             background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
@@ -157,11 +159,11 @@
             <div class="row">
                 <div class="col-md-4">
                     <label for="filterFromDate" class="form-label">From Date</label>
-                    <input type="date" id="filterFromDate" class="form-control">
+                    <input type="text" id="filterFromDate" class="form-control" placeholder="YYYY-MM-DD">
                 </div>
                 <div class="col-md-4">
                     <label for="filterToDate" class="form-label">To Date</label>
-                    <input type="date" id="filterToDate" class="form-control">
+                    <input type="text" id="filterToDate" class="form-control" placeholder="YYYY-MM-DD">
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">&nbsp;</label>
@@ -295,6 +297,33 @@
                 showMessage('Error: ' + error.message, 'error');
             }
         }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script>
+        // Initialize Flatpickr with holiday highlighting on attendance page
+        (async function() {
+            let holidays = [];
+            try {
+                const API_BASE = window.location.hostname === 'localhost' ? 'http://localhost:5000' : 'https://cgs-attendance-system-m6q6.onrender.com';
+                const resp = await fetch(API_BASE + '/api/employee/holidays', { credentials: 'include', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' } });
+                if (resp.ok) {
+                    const json = await resp.json();
+                    if (json.success && json.data) holidays = (json.data.holidays || []).map(h => h.holiday_date);
+                }
+            } catch(e) {}
+            const config = {
+                disableMobile: true,
+                onDayCreate: function(dObj, dStr, fp, dayElem) {
+                    const localDate = new Date(dayElem.dateObj.getTime() - (dayElem.dateObj.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+                    if (holidays.includes(localDate)) {
+                        dayElem.classList.add('holiday-date');
+                        dayElem.title = 'Company Holiday';
+                    }
+                }
+            };
+            flatpickr('#filterFromDate', config);
+            flatpickr('#filterToDate', config);
+        })();
     </script>
 </body>
 </html>
