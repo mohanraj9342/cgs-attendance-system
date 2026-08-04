@@ -1046,3 +1046,15 @@ img { max-width: 100%; height: auto; }
   background: #c0392b !important;
   border-color: #c0392b !important;
 }
+
+/* Flatpickr Sunday Customization */
+.flatpickr-day.sunday-date {
+  background: #8e44ad !important;
+  color: white !important;
+  border-color: #8e44ad !important;
+  font-weight: bold;
+}
+.flatpickr-day.sunday-date:hover {
+  background: #71368a !important;
+  border-color: #71368a !important;
+}

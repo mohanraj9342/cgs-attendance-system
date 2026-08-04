@@ -47,9 +47,14 @@ function initHolidayDatePickers() {
     disableMobile: true,
     onDayCreate: function(dObj, dStr, fp, dayElem) {
       const localDate = new Date(dayElem.dateObj.getTime() - (dayElem.dateObj.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+      const isSunday = dayElem.dateObj.getDay() === 0;
+
       if (companyHolidays.includes(localDate)) {
         dayElem.classList.add('holiday-date');
         dayElem.title = "Company Holiday";
+      } else if (isSunday) {
+        dayElem.classList.add('sunday-date');
+        dayElem.title = "Sunday";
       }
     }
   };
