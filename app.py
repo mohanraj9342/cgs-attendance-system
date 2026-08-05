@@ -51,7 +51,10 @@ except ImportError:
 
 # ✅ Enhanced CORS for Render + Vercel production deployment
 frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
-CORS(app, supports_credentials=True, resources={r"/*": {"origins": [frontend_url, "http://localhost:3000", "http://localhost:5000", "https://cgs-attendance-system.vercel.app"]}})
+CORS(app, supports_credentials=True, resources={r"/*": {
+    "origins": [frontend_url, "http://localhost:3000", "http://localhost:5000", "https://cgs-attendance-system.vercel.app"],
+    "allow_headers": ["Content-Type", "X-CSRFToken", "X-Requested-With", "Accept", "Authorization", "X-User-Id", "X-User-Role", "X-Username"]
+}})
 
 # ✅ Secret Key — MUST be set via environment variable in production
 _secret_key = os.getenv('SECRET_KEY')
@@ -93,38 +96,28 @@ def after_request(response):
     
     # CORS headers - Accept Vercel frontend, localhost for dev
     origin = request.headers.get('Origin')
-    
-    # Get frontend URL from environment variable (set in Render dashboard)
     frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
     
-    # Allowed origins list
     allowed_origins = [
         frontend_url,
         'http://localhost:8000',
         'http://localhost:3000',
-        'http://localhost:5000'
+        'http://localhost:5000',
+        'https://cgs-attendance-system.vercel.app'
     ]
     
-    # PRODUCTION MODE: Use explicit Vercel production origin
-    is_production = os.getenv('FLASK_ENV') == 'production'
+    # Check if origin is allowed
+    is_allowed = False
+    if origin:
+        if origin in allowed_origins or origin.endswith('.vercel.app') or 'vercel' in origin:
+            is_allowed = True
     
-    if is_production:
-        # In production, accept only configured frontend URL and the specific Vercel domain
-        allowed_prod_origins = [frontend_url, 'https://cgs-attendance-system.vercel.app']
-        if origin in allowed_prod_origins:
-            response.headers['Access-Control-Allow-Origin'] = origin
-            response.headers['Access-Control-Allow-Credentials'] = 'true'
-            response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
-            response.headers['Access-Control-Allow-Headers'] = 'Content-Type, X-CSRFToken, X-Requested-With, Accept, Authorization'
-        elif origin:
-            pass  # Rejected CORS origin in production
-    else:
-        # Development mode - be more permissive
-        if origin in allowed_origins or origin == 'https://cgs-attendance-system.vercel.app':
-            response.headers['Access-Control-Allow-Origin'] = origin
-            response.headers['Access-Control-Allow-Credentials'] = 'true'
-            response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
-            response.headers['Access-Control-Allow-Headers'] = 'Content-Type, X-CSRFToken, X-Requested-With, Accept, Authorization'
+    if is_allowed or not origin:
+        target_origin = origin if origin else 'https://cgs-attendance-system.vercel.app'
+        response.headers['Access-Control-Allow-Origin'] = target_origin
+        response.headers['Access-Control-Allow-Credentials'] = 'true'
+        response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type, X-CSRFToken, X-Requested-With, Accept, Authorization, X-User-Id, X-User-Role, X-Username'
     
     return response
 
