@@ -260,14 +260,23 @@ def date_format(date_obj, format='%Y-%m-%d'):
 UPLOAD_FOLDER = os.path.join(os.getcwd(), 'static', 'attendance_photos')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
+# Helper to get authenticated user ID from session or header
+def get_auth_user_id():
+    return session.get('user_id') or request.headers.get('X-User-Id')
+
+# Helper to get authenticated user role from session or header
+def get_auth_user_role():
+    role = session.get('role') or request.headers.get('X-User-Role')
+    return (str(role).lower().strip()) if role else ''
+
 # ✅ Admin login required decorator
 def admin_required(f):
     from functools import wraps
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if 'role' not in session or session.get('role') != 'admin':
-            # Log the failed auth attempt for debugging
-            # Return JSON for API clients
+        user_id = get_auth_user_id()
+        role = get_auth_user_role()
+        if not user_id or role != 'admin':
             return jsonify({
                 'success': False,
                 'message': 'Unauthorized: Admin privileges required.'
@@ -284,9 +293,9 @@ def employee_required(f):
         if request.method == 'OPTIONS':
             return '', 200
 
-        if 'role' not in session or session.get('role') not in ('employee', 'admin'):
-            # Log the failed auth attempt for debugging
-            # Return JSON for API clients
+        user_id = get_auth_user_id()
+        role = get_auth_user_role()
+        if not user_id or role not in ('employee', 'admin'):
             return jsonify({
                 'success': False,
                 'message': 'Unauthorized: Login required.'
@@ -299,8 +308,8 @@ def login_required(f):
     from functools import wraps
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if 'user_id' not in session:
-            # Return JSON for API clients
+        user_id = get_auth_user_id()
+        if not user_id:
             return jsonify({
                 'success': False,
                 'message': 'Unauthorized: Login required.'
@@ -552,8 +561,8 @@ def login():
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        # Check credentials AND role match
-        cursor.execute("SELECT * FROM users WHERE username = %s AND role = %s",  
+        # Check credentials AND role match (case-insensitive & whitespace-trimmed)
+        cursor.execute("SELECT * FROM users WHERE LOWER(TRIM(username)) = LOWER(TRIM(%s)) AND LOWER(TRIM(role)) = LOWER(TRIM(%s))",  
                       (username, requested_role))
         user = cursor.fetchone()
         
@@ -610,7 +619,7 @@ def logout():
 @login_required
 def get_session():
     """Return current session information including work timings and photo requirement"""
-    user_id = session.get('user_id')
+    user_id = get_auth_user_id()
     work_from_time = '09:00'
     work_to_time = '18:00'
     requires_photo = False
@@ -647,9 +656,9 @@ def get_session():
     return jsonify({
         'success': True,
         'session': {
-            'user_id': session.get('user_id'),
-            'username': session.get('username'),
-            'role': session.get('role'),
+            'user_id': user_id or session.get('user_id'),
+            'username': session.get('username') or request.headers.get('X-Username'),
+            'role': get_auth_user_role() or session.get('role'),
             'employee_name': session.get('employee_name'),
             'work_from_time': work_from_time,
             'work_to_time': work_to_time,
