@@ -2,6 +2,17 @@
  * Common Utilities
  */
 
+// Modal Helpers
+function openModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.add('active');
+}
+
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.remove('active');
+}
+
 // Format address, hiding raw lat/lon prefixes while preserving location text
 function formatAddress(addr) {
   if (!addr || addr === 'Location pending') return 'Location pending';
