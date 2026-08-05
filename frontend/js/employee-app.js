@@ -187,9 +187,27 @@ async function loadAttendanceStatus() {
     }
 
     const res = await apiCall('/api/employee/attendance?user_id=' + user.userId);
+    const today = new Date().toISOString().split('T')[0];
+
+    // Check if today is a company holiday & show reminder banner above check-in
+    try {
+      const holRes = await apiCall('/api/employee/holidays');
+      if (holRes && holRes.success) {
+        const respData = holRes.data.data || holRes.data;
+        const holidays = respData.holidays || [];
+        const todayHoliday = holidays.find(h => h.holiday_date === today);
+        const reminderBanner = document.getElementById('todayHolidayReminder');
+        if (todayHoliday && reminderBanner) {
+          document.getElementById('todayHolidayNameText').textContent = todayHoliday.holiday_name || 'Company Holiday';
+          reminderBanner.style.display = 'block';
+        } else if (reminderBanner) {
+          reminderBanner.style.display = 'none';
+        }
+      }
+    } catch (e) {}
+
     if (res && res.success) {
       const records = res.data || [];
-      const today = new Date().toISOString().split('T')[0];
       const todayRecord = records.find(r => r.date === today);
 
       if (todayRecord && todayRecord.check_out_time) {
@@ -557,7 +575,7 @@ async function loadAttendanceHistory() {
         } else if (r.statusType === 'sunday') {
           statusBadge = `<span class="badge badge-secondary" style="background:#8e44ad; color:white; font-size:0.8rem; padding:4px 8px;">Sunday</span>`;
         } else if (r.statusType === 'holiday') {
-          statusBadge = `<span class="badge badge-danger" style="background:#e74c3c; color:white; font-size:0.8rem; padding:4px 8px;">${r.status}</span>`;
+          statusBadge = `<span class="badge badge-success" style="background:#27ae60; color:white; font-size:0.8rem; padding:4px 8px;">${r.status}</span>`;
         } else if (r.statusType === 'leave') {
           statusBadge = `<span class="badge badge-info" style="background:#2980b9; color:white; font-size:0.8rem; padding:4px 8px;">${r.status}</span>`;
         } else if (r.statusType === 'wfh') {
@@ -567,7 +585,7 @@ async function loadAttendanceHistory() {
         }
 
         if (r.statusType !== 'present') {
-          return `<tr style="background:${r.statusType === 'absent' ? '#fff5f5' : (r.statusType === 'sunday' ? '#f9f6fc' : '#f0f4f8')}">
+          return `<tr style="background:${r.statusType === 'absent' ? '#fff5f5' : (r.statusType === 'sunday' ? '#f9f6fc' : (r.statusType === 'holiday' ? '#e8f8f5' : '#f0f4f8'))}">
             <td><strong>${r.date}</strong> <span style="font-size:0.75rem; color:#888;">(${r.dayName})</span></td>
             <td colspan="5" style="text-align:left; padding-left:15px;">${statusBadge}</td>
             <td>--</td>
