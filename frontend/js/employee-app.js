@@ -425,8 +425,10 @@ async function performCheckIn() {
       body: JSON.stringify(payload)
     });
 
-    if (res && res.success && res.data && res.data.success !== false) {
-      toast('Checked in successfully!', 'success');
+    const isCheckinSuccess = res && res.success && res.data && (res.data.status === 'success' || res.data.success === true);
+
+    if (isCheckinSuccess) {
+      toast(res.data.message || 'Checked in successfully!', 'success');
       stopCamera();
       hideCameraUI();
       loadAttendanceStatus();
@@ -474,8 +476,10 @@ async function performCheckOut() {
       })
     });
 
-    if (res && res.success && res.data && res.data.success !== false) {
-      toast('Checked out successfully!', 'success');
+    const isCheckoutSuccess = res && res.success && res.data && (res.data.status === 'success' || res.data.success === true);
+
+    if (isCheckoutSuccess) {
+      toast(res.data.message || 'Checked out successfully!', 'success');
       stopCheckoutCamera();
       hideCheckoutCameraUI();
       loadAttendanceStatus();
