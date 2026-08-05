@@ -2017,9 +2017,9 @@ def checkin():
 
     # 1. Safe Data Extraction
     try:
-        user_id = session.get('user_id')
+        user_id = get_auth_user_id()
         if not user_id:
-            return jsonify({'status': 'error', 'message': 'Session expired. Please login again.'}), 200
+            return jsonify({'status': 'error', 'success': False, 'message': 'Session expired. Please login again.'}), 200
 
         # Handle Data (JSON or FormData)
         if request.is_json:
@@ -2109,6 +2109,7 @@ def checkin():
         
         return jsonify({
             'status': 'success', 
+            'success': True,
             'message': checkin_msg,
             'time': now.strftime('%H:%M:%S')
         }), 200
@@ -2128,7 +2129,7 @@ def checkin():
 @employee_required
 def checkout():
     """Handle employee check-out with photo and location"""
-    user_id = session.get('user_id')
+    user_id = get_auth_user_id()
     now = datetime.now(ZoneInfo('Asia/Kolkata'))
     today = now.date()
     
