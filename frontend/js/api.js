@@ -13,12 +13,18 @@ async function apiCall(endpoint, options = {}) {
   const method = options.method || "GET";
   
   
+  const customHeaders = options.headers || {};
+  delete options.headers;
+
   const defaultOptions = {
     method,
     credentials: "include", // Include cookies for session auth
     headers: {
       "Content-Type": "application/json",
-      Accept: "application/json"
+      Accept: "application/json",
+      "X-User-Id": localStorage.getItem("userId") || "",
+      "X-User-Role": localStorage.getItem("role") || "",
+      ...customHeaders
     }
   };
 
