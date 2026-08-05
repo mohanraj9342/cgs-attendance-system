@@ -548,7 +548,7 @@ img { max-width: 100%; height: auto; }
 
 .modal-overlay.active { display: flex; }
 
-.modal-box {
+.modal-box, .modal-content {
   background: var(--bg-card);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
