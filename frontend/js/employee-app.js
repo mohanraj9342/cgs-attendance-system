@@ -426,11 +426,15 @@ async function performCheckIn() {
 
   try {
     const location = await getLocation();
+    btn.textContent = 'Resolving location...';
+    const clientAddress = await reverseGeocodeCoords(location.latitude, location.longitude);
+
     btn.textContent = userRequiresPhoto ? 'Uploading photo & checking in...' : 'Checking in...';
 
     const payload = {
       latitude: location.latitude,
-      longitude: location.longitude
+      longitude: location.longitude,
+      address: clientAddress || undefined
     };
     
     // Include photo if captured
@@ -483,6 +487,9 @@ async function performCheckOut() {
 
   try {
     const location = await getLocation();
+    btn.textContent = 'Resolving location...';
+    const clientAddress = await reverseGeocodeCoords(location.latitude, location.longitude);
+
     btn.textContent = 'Uploading photo & checking out...';
 
     const res = await apiCall('/checkout', {
@@ -490,7 +497,8 @@ async function performCheckOut() {
       body: JSON.stringify({
         latitude: location.latitude,
         longitude: location.longitude,
-        image: capturedCheckoutPhotoBase64
+        image: capturedCheckoutPhotoBase64,
+        address: clientAddress || undefined
       })
     });
 
@@ -566,8 +574,15 @@ async function loadAttendanceHistory() {
         let checkinTimeDisplay = r.check_in_time ? formatTime(r.check_in_time) : (r.statusType === 'present' ? '<span class="badge badge-success">Checked In</span>' : '--');
         let checkoutTimeDisplay = r.check_out_time ? formatTime(r.check_out_time) : '--';
         let durationDisplay = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
-        let checkinLocMultiline = r.check_in_address ? formatAddressMultiline(r.check_in_address) : '--';
-        let outAddressMultiline = r.check_out_address ? formatAddressMultiline(r.check_out_address) : '--';
+        let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
+        if (checkinLocMultiline === '--' && r.check_in_latitude && r.check_in_longitude) {
+          checkinLocMultiline = `<span class="geo-address-cell" data-lat="${r.check_in_latitude}" data-lon="${r.check_in_longitude}" data-multiline="true">--</span>`;
+        }
+
+        let outAddressMultiline = formatAddressMultiline(r.check_out_address);
+        if (outAddressMultiline === '--' && r.check_out_latitude && r.check_out_longitude) {
+          outAddressMultiline = `<span class="geo-address-cell" data-lat="${r.check_out_latitude}" data-lon="${r.check_out_longitude}" data-multiline="true">--</span>`;
+        }
 
         let statusBadge = '';
         if (r.statusType === 'present') {
@@ -602,6 +617,8 @@ async function loadAttendanceHistory() {
           <td>${photoIcons}</td>
         </tr>`;
       }).join('');
+
+      autoResolveGeoAddresses();
     }
   } catch (err) {
     console.error('Error loading history:', err);

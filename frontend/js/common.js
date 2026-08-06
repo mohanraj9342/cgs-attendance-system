@@ -13,18 +13,94 @@ function closeModal(id) {
   if (el) el.classList.remove('active');
 }
 
-// Format address, hiding raw lat/lon prefixes while preserving location text
+// Helper to check if string is raw coordinates or invalid placeholder
+function isRawCoordinateOrPending(str) {
+  if (!str) return true;
+  const s = String(str).trim();
+  if (
+    !s ||
+    s === 'Location pending' ||
+    s === 'Unknown Location' ||
+    s === 'N/A' ||
+    s === 'null' ||
+    s === 'undefined' ||
+    s.startsWith('Lat:') ||
+    /^[\d\s.,\-+]+$/.test(s)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+// Format address, ensuring NO raw lat/lon coordinates or "Location pending" ever display
 function formatAddress(addr) {
-  if (!addr || addr === 'Location pending') return 'Location pending';
-  if (addr.startsWith('Lat:')) return addr.replace('Lat:', '').replace('Lon:', ',').trim();
-  return addr;
+  if (isRawCoordinateOrPending(addr)) return '--';
+  return String(addr).trim();
 }
 
 // Format address for multi-line HTML display
 function formatAddressMultiline(addr) {
   let formatted = formatAddress(addr);
-  if (formatted === 'Location pending' || formatted === '--') return formatted;
+  if (formatted === '--') return '--';
   return formatted.split(',').map(s => s.trim()).filter(s => s).join(',<br>');
+}
+
+const clientAddressCache = {};
+
+async function reverseGeocodeCoords(lat, lon) {
+  if (!lat || !lon || Number(lat) === 0 || Number(lon) === 0) return null;
+  const key = `${parseFloat(lat).toFixed(4)},${parseFloat(lon).toFixed(4)}`;
+  if (clientAddressCache[key]) return clientAddressCache[key];
+
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`;
+    const res = await fetch(url, { headers: { 'User-Agent': 'CGS-Attendance-App/1.0' } });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.display_name) {
+        clientAddressCache[key] = data.display_name;
+        return data.display_name;
+      }
+    }
+  } catch (e) {}
+
+  try {
+    const url2 = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`;
+    const res2 = await fetch(url2);
+    if (res2.ok) {
+      const bdata = await res2.json();
+      const locality = bdata.locality || bdata.city || bdata.principalSubdivision || '';
+      const country = bdata.countryName || '';
+      const parts = [locality, country].filter(Boolean);
+      if (parts.length > 0) {
+        const addr = parts.join(', ');
+        clientAddressCache[key] = addr;
+        return addr;
+      }
+    }
+  } catch (e) {}
+
+  return null;
+}
+
+// Async auto-resolver for location table cells
+async function autoResolveGeoAddresses() {
+  const elements = document.querySelectorAll('.geo-address-cell[data-lat][data-lon]');
+  for (const el of elements) {
+    const lat = el.getAttribute('data-lat');
+    const lon = el.getAttribute('data-lon');
+    const multiline = el.getAttribute('data-multiline') === 'true';
+    if (lat && lon && lat !== '0' && lon !== '0') {
+      const resolved = await reverseGeocodeCoords(lat, lon);
+      if (resolved && !isRawCoordinateOrPending(resolved)) {
+        if (multiline) {
+          el.innerHTML = resolved.split(',').map(s => s.trim()).filter(s => s).join(',<br>');
+        } else {
+          el.textContent = resolved;
+        }
+      }
+    }
+  }
 }
 
 // Get geolocation

@@ -310,6 +310,20 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+import re
+
+def is_raw_coordinate_str(addr):
+    if not addr or not isinstance(addr, str):
+        return True
+    trimmed = addr.strip()
+    if not trimmed or trimmed in ['Location pending', 'Unknown Location', 'N/A', 'null', 'None']:
+        return True
+    if trimmed.startswith('Lat:'):
+        return True
+    if re.match(r'^[\d\s.,\-+]+$', trimmed):
+        return True
+    return False
+
 # ✅ High-Accuracy Reverse Geocoding Function (Google Maps + OSM Fallback)
 def get_address_from_coords(lat, lon):
     """
@@ -364,8 +378,8 @@ def get_address_from_coords(lat, lon):
         except Exception as e:
             logger.warning(f"[Geocoding] BDC error: {e}")
 
-        # Tier 3: Formatted coordinates fallback
-        return f"{lat:.5f}, {lon:.5f}"
+        # Tier 3: No raw coordinates fallback
+        return None
     
     # Check if Google API key is configured
     if not API_KEY or API_KEY == "YOUR_GOOGLE_MAPS_API_KEY_HERE":
@@ -2075,11 +2089,18 @@ def checkin():
             logger.warning(f"[CHECKIN] Cloudinary not configured, skipping photo upload for user {user_id}")
 
         # Get Address
-        address = "Unknown Location"
-        try:
-            address = get_address_from_coords(latitude, longitude)
-        except:
-            pass
+        address = None
+        client_address = request_data.get('address') if isinstance(request_data, dict) else None
+        if client_address and isinstance(client_address, str) and not is_raw_coordinate_str(client_address):
+            address = client_address.strip()
+        else:
+            try:
+                address = get_address_from_coords(latitude, longitude)
+                if address and is_raw_coordinate_str(address):
+                    address = None
+            except Exception as e:
+                logger.warning(f"[CHECKIN] Geocoding exception: {e}")
+                address = None
 
         # Determine attendance type
         cursor.execute("SELECT 1 FROM compoff_requests WHERE user_id=%s AND work_date=%s AND status='Approved'",  (user_id, str(today)))
@@ -2201,11 +2222,18 @@ def checkout():
             logger.warning(f"[CHECKOUT] Cloudinary not configured, skipping photo upload for user {user_id}")
         
         # Get address with fallback
-        address = 'Location pending'
-        try:
-            address = get_address_from_coords(latitude, longitude)
-        except Exception as addr_e:
-            logger.error(f"[CHECKOUT] Address geocoding error: {addr_e}")
+        address = None
+        client_address = data.get('address') if isinstance(data, dict) else None
+        if client_address and isinstance(client_address, str) and not is_raw_coordinate_str(client_address):
+            address = client_address.strip()
+        else:
+            try:
+                address = get_address_from_coords(latitude, longitude)
+                if address and is_raw_coordinate_str(address):
+                    address = None
+            except Exception as addr_e:
+                logger.error(f"[CHECKOUT] Address geocoding error: {addr_e}")
+                address = None
         
         # Update database
         cursor.execute("""
