@@ -277,13 +277,20 @@ function openStatDetailsModal(type) {
     if (list.length === 0) {
       bodyEl.innerHTML = `<tr><td colspan="5" class="table-empty">No employees checked in today yet</td></tr>`;
     } else {
-      bodyEl.innerHTML = list.map((r, i) => `<tr>
+      bodyEl.innerHTML = list.map((r, i) => {
+        let locText = formatAddress(r.check_in_address);
+        if (locText === '--' && r.check_in_latitude && r.check_in_longitude) {
+          locText = `<span class="geo-address-cell" data-lat="${r.check_in_latitude}" data-lon="${r.check_in_longitude}" data-multiline="false">--</span>`;
+        }
+        return `<tr>
         <td>${i + 1}</td>
         <td><strong>${r.employee_name || 'Employee'}</strong></td>
         <td><span class="badge badge-success">${formatTime(r.check_in_time) || '--'}</span></td>
         <td>${r.check_out_time ? formatTime(r.check_out_time) : '<span class="badge badge-pending">In Progress</span>'}</td>
-        <td style="font-size:0.85rem;">${r.check_in_address ? formatAddress(r.check_in_address) : '--'}</td>
-      </tr>`).join('');
+        <td style="font-size:0.85rem;">${locText}</td>
+      </tr>`;
+      }).join('');
+      autoResolveGeoAddresses();
     }
   } else if (type === 'leave') {
     const list = data.approvedLeavesToday || [];
@@ -499,10 +506,15 @@ async function openEmployeeProfile(userId, employeeName) {
         let checkinTimeDisplay = r.check_in_time ? formatTime(r.check_in_time) : (r.statusType === 'present' ? '<span class="badge badge-success">Checked In</span>' : '--');
         let checkoutTimeDisplay = r.check_out_time ? formatTime(r.check_out_time) : '--';
         let durationDisplay = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
-        let checkinLoc = r.check_in_address ? formatAddress(r.check_in_address) : '--';
-        let checkinLocMultiline = r.check_in_address ? formatAddressMultiline(r.check_in_address) : '--';
-        let outAddress = r.check_out_address ? formatAddress(r.check_out_address) : '--';
-        let outAddressMultiline = r.check_out_address ? formatAddressMultiline(r.check_out_address) : '--';
+        let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
+        if (checkinLocMultiline === '--' && r.check_in_latitude && r.check_in_longitude) {
+          checkinLocMultiline = `<span class="geo-address-cell" data-lat="${r.check_in_latitude}" data-lon="${r.check_in_longitude}" data-multiline="true">--</span>`;
+        }
+
+        let outAddressMultiline = formatAddressMultiline(r.check_out_address);
+        if (outAddressMultiline === '--' && r.check_out_latitude && r.check_out_longitude) {
+          outAddressMultiline = `<span class="geo-address-cell" data-lat="${r.check_out_latitude}" data-lon="${r.check_out_longitude}" data-multiline="true">--</span>`;
+        }
 
         // Badge styling for non-present status
         let statusBadge = '';
@@ -533,11 +545,12 @@ async function openEmployeeProfile(userId, employeeName) {
           <td>${checkinTimeDisplay}</td>
           <td>${checkoutTimeDisplay}</td>
           <td>${durationDisplay}</td>
-          <td style="font-size:0.75rem; line-height:1.4;" title="${checkinLoc}">${checkinLocMultiline}</td>
-          <td style="font-size:0.75rem; line-height:1.4;" title="${outAddress}">${outAddressMultiline}</td>
+          <td style="font-size:0.75rem; line-height:1.4;">${checkinLocMultiline}</td>
+          <td style="font-size:0.75rem; line-height:1.4;">${outAddressMultiline}</td>
           <td><div style="display:flex; gap:4px; align-items:center; justify-content:center;">${checkinPhotoHtml}${checkoutPhotoHtml}</div></td>
         </tr>`;
       }).join('');
+      autoResolveGeoAddresses();
     }
 
     // Render Leaves
@@ -692,18 +705,24 @@ async function loadAttendanceData() {
         tbody.innerHTML = '<tr><td colspan="9" class="table-empty">No records found</td></tr>';
       } else {
         tbody.innerHTML = filtered.map((r, index) => {
-          let outAddress = r.check_out_time ? formatAddress(r.check_out_address) : '--';
-          let outAddressMultiline = r.check_out_time ? formatAddressMultiline(r.check_out_address) : '--';
-          let checkinLoc = formatAddress(r.check_in_address);
           let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
+          if (checkinLocMultiline === '--' && r.check_in_latitude && r.check_in_longitude) {
+            checkinLocMultiline = `<span class="geo-address-cell" data-lat="${r.check_in_latitude}" data-lon="${r.check_in_longitude}" data-multiline="true">--</span>`;
+          }
+
+          let outAddressMultiline = formatAddressMultiline(r.check_out_address);
+          if (outAddressMultiline === '--' && r.check_out_latitude && r.check_out_longitude) {
+            outAddressMultiline = `<span class="geo-address-cell" data-lat="${r.check_out_latitude}" data-lon="${r.check_out_longitude}" data-multiline="true">--</span>`;
+          }
+
           return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
           <td>${formatTime(r.check_in_time) || '--'}</td>
           <td>${formatTime(r.check_out_time) || '--'}</td>
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
-          <td style="font-size:0.75rem; line-height:1.4;" title="${checkinLoc}">${checkinLocMultiline}</td>
-          <td style="font-size:0.75rem; line-height:1.4;" title="${outAddress}">${outAddressMultiline}</td>
+          <td style="font-size:0.75rem; line-height:1.4;">${checkinLocMultiline}</td>
+          <td style="font-size:0.75rem; line-height:1.4;">${outAddressMultiline}</td>
           <td style="position:relative;" class="action-cell">
             <div style="display:inline-flex; align-items:center; gap:4px;">
               <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
@@ -718,6 +737,7 @@ async function loadAttendanceData() {
           </td>
         </tr>`;
         }).join('');
+        autoResolveGeoAddresses();
       }
 
       // Clear map initially - only show on map when user clicks the 3-dot action
