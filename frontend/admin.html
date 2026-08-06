@@ -97,35 +97,35 @@
         <!-- ==================== OVERVIEW SECTION ==================== -->
         <div class="section-content active" id="section-overview">
           <div class="stats-grid">
-            <div class="stat-card">
+            <div class="stat-card" onclick="openStatDetailsModal('total')" style="cursor:pointer;" title="Click to view all employees">
               <div class="stat-icon purple">&#128101;</div>
               <div>
                 <div class="stat-value" id="statTotalEmployees">-</div>
                 <div class="stat-label">Total Employees</div>
               </div>
             </div>
-            <div class="stat-card">
+            <div class="stat-card" onclick="openStatDetailsModal('present')" style="cursor:pointer;" title="Click to view present employees today">
               <div class="stat-icon green">&#9989;</div>
               <div>
                 <div class="stat-value" id="statTodayPresent">-</div>
                 <div class="stat-label">Present Today</div>
               </div>
             </div>
-            <div class="stat-card">
+            <div class="stat-card" onclick="openStatDetailsModal('leave')" style="cursor:pointer;" title="Click to view employees on leave today">
               <div class="stat-icon blue">&#127796;</div>
               <div>
                 <div class="stat-value" id="statTodayLeave">-</div>
                 <div class="stat-label">Leave Today</div>
               </div>
             </div>
-            <div class="stat-card">
+            <div class="stat-card" onclick="openStatDetailsModal('absent')" style="cursor:pointer;" title="Click to view absent employees today">
               <div class="stat-icon red">&#10060;</div>
               <div>
                 <div class="stat-value" id="statTodayAbsent">-</div>
                 <div class="stat-label">Absent Today</div>
               </div>
             </div>
-            <div class="stat-card">
+            <div class="stat-card" onclick="openStatDetailsModal('pending')" style="cursor:pointer;" title="Click to view pending requests">
               <div class="stat-icon orange">&#128221;</div>
               <div>
                 <div class="stat-value" id="statPendingRequests">-</div>
@@ -521,6 +521,27 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-outline" onclick="closeModal('photoViewerModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stat Details Modal -->
+  <div class="modal-overlay" id="statDetailsModal">
+    <div class="modal-box" style="max-width:750px; width:95%; max-height:85vh; display:flex; flex-direction:column;">
+      <div class="modal-header">
+        <h3 id="statDetailsModalTitle">Stat Details</h3>
+        <button class="modal-close" onclick="closeModal('statDetailsModal')">&times;</button>
+      </div>
+      <div class="modal-body" style="overflow-y:auto; padding:1rem;">
+        <div id="statDetailsTableWrapper" class="table-responsive">
+          <table class="data-table" style="margin:0;">
+            <thead id="statDetailsHead"></thead>
+            <tbody id="statDetailsBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('statDetailsModal')">Close</button>
       </div>
     </div>
   </div>
