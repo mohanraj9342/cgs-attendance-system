@@ -124,18 +124,23 @@ function handleLogout() { if (confirm('Are you sure you want to logout?')) logou
 // ==================== OVERVIEW ====================
 async function loadOverview() {
   try {
+    const today = new Date().toISOString().split('T')[0];
+    const isSunday = new Date().getDay() === 0;
+
+    let employees = [];
     const empRes = await apiCall('/api/admin/employees');
     if (empRes && empRes.success && empRes.data) {
-      const employees = empRes.data.data || empRes.data || [];
+      employees = empRes.data.data || empRes.data || [];
       allEmployees = employees;
       document.getElementById('statTotalEmployees').textContent = employees.length;
     }
 
+    let records = [];
+    let todayRecords = [];
     const attRes = await apiCall('/api/admin/attendance');
     if (attRes && attRes.success && attRes.data) {
-      const records = attRes.data.data || attRes.data || [];
-      const today = new Date().toISOString().split('T')[0];
-      const todayRecords = records.filter(r => r.date === today);
+      records = attRes.data.data || attRes.data || [];
+      todayRecords = records.filter(r => r.date === today);
       document.getElementById('statTodayPresent').textContent = todayRecords.length;
 
       // Recent attendance table
@@ -151,19 +156,32 @@ async function loadOverview() {
           <td><span class="badge badge-${r.check_out_time ? 'success' : 'pending'}">${r.check_out_time ? 'Complete' : 'In Progress'}</span></td>
         </tr>`).join('');
       }
-
     }
 
-    // Pending requests count
+    // Fetch company holidays to check if today is a holiday
+    let isHoliday = false;
+    try {
+      const holRes = await apiCall('/api/admin/holidays');
+      if (holRes && holRes.success) {
+        const respData = holRes.data.data || holRes.data;
+        const holidays = respData.holidays || [];
+        if (holidays.some(h => h.holiday_date === today)) {
+          isHoliday = true;
+        }
+      }
+    } catch (e) {}
+
+    // Leave requests
     let pendingCount = 0;
     let pendingLeaves = [];
-    let pendingWfh = [];
+    let allLeaves = [];
 
     const leaveRes = await apiCall('/api/admin/leave-requests');
     if (leaveRes && leaveRes.success) {
       let leaves = leaveRes.data.data || leaveRes.data || [];
       if (leaves.pending_requests) leaves = leaves.pending_requests;
       if (!Array.isArray(leaves)) leaves = [];
+      allLeaves = leaves;
       pendingLeaves = leaves.filter(l => (l.status || '').toLowerCase() === 'pending');
       pendingCount += pendingLeaves.length;
       if (pendingLeaves.length > 0) {
@@ -172,6 +190,30 @@ async function loadOverview() {
       }
     }
 
+    // Calculate Leave Today (Approved Leaves active today)
+    const approvedLeavesToday = allLeaves.filter(l => 
+      (l.status || '').toLowerCase() === 'approved' && today >= l.start_date && today <= l.end_date
+    );
+    const leaveUserIds = new Set(approvedLeavesToday.map(l => String(l.user_id)));
+    const leaveTodayCount = leaveUserIds.size;
+    const leaveStatEl = document.getElementById('statTodayLeave');
+    if (leaveStatEl) leaveStatEl.textContent = leaveTodayCount;
+
+    // Calculate Absent Today
+    const presentUserIds = new Set(todayRecords.map(r => String(r.user_id)));
+    let absentTodayCount = 0;
+    if (!isSunday && !isHoliday && employees.length > 0) {
+      const absentEmployees = employees.filter(e => {
+        const uid = String(e.user_id);
+        return !presentUserIds.has(uid) && !leaveUserIds.has(uid);
+      });
+      absentTodayCount = absentEmployees.length;
+    }
+    const absentStatEl = document.getElementById('statTodayAbsent');
+    if (absentStatEl) absentStatEl.textContent = absentTodayCount;
+
+    // WFH requests
+    let pendingWfh = [];
     const wfhRes = await apiCall('/api/admin/remote-requests');
     if (wfhRes && wfhRes.success) {
       let wfhs = wfhRes.data.data || wfhRes.data || [];
@@ -188,6 +230,7 @@ async function loadOverview() {
     document.getElementById('statPendingRequests').textContent = pendingCount;
 
   } catch (err) {
+    console.error('Error loading overview:', err);
   }
 }
 
