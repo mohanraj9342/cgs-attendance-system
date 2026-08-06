@@ -202,8 +202,9 @@ async function loadOverview() {
     // Calculate Absent Today
     const presentUserIds = new Set(todayRecords.map(r => String(r.user_id)));
     let absentTodayCount = 0;
+    let absentEmployees = [];
     if (!isSunday && !isHoliday && employees.length > 0) {
-      const absentEmployees = employees.filter(e => {
+      absentEmployees = employees.filter(e => {
         const uid = String(e.user_id);
         return !presentUserIds.has(uid) && !leaveUserIds.has(uid);
       });
@@ -229,9 +230,134 @@ async function loadOverview() {
 
     document.getElementById('statPendingRequests').textContent = pendingCount;
 
+    // Save overview state for stat popups
+    window.overviewData = {
+      employees,
+      todayRecords,
+      approvedLeavesToday,
+      absentEmployees,
+      pendingLeaves,
+      pendingWfh,
+      isSunday,
+      isHoliday
+    };
+
   } catch (err) {
     console.error('Error loading overview:', err);
   }
+}
+
+// ==================== STAT DETAILS POPUP ====================
+function openStatDetailsModal(type) {
+  const data = window.overviewData || {};
+  const titleEl = document.getElementById('statDetailsModalTitle');
+  const headEl = document.getElementById('statDetailsHead');
+  const bodyEl = document.getElementById('statDetailsBody');
+
+  if (!titleEl || !headEl || !bodyEl) return;
+
+  if (type === 'total') {
+    const list = data.employees || [];
+    titleEl.textContent = `Total Employees (${list.length})`;
+    headEl.innerHTML = `<tr><th>#</th><th>Employee Name</th><th>Email / Username</th><th>Role</th></tr>`;
+    if (list.length === 0) {
+      bodyEl.innerHTML = `<tr><td colspan="4" class="table-empty">No employees found</td></tr>`;
+    } else {
+      bodyEl.innerHTML = list.map((e, i) => `<tr>
+        <td>${i + 1}</td>
+        <td><strong>${e.full_name || e.name || e.username || 'Employee'}</strong></td>
+        <td>${e.email || e.username || '--'}</td>
+        <td><span class="badge badge-info">${e.role || 'Employee'}</span></td>
+      </tr>`).join('');
+    }
+  } else if (type === 'present') {
+    const list = data.todayRecords || [];
+    titleEl.textContent = `Present Today (${list.length})`;
+    headEl.innerHTML = `<tr><th>#</th><th>Employee Name</th><th>Check In</th><th>Check Out</th><th>Check In Location</th></tr>`;
+    if (list.length === 0) {
+      bodyEl.innerHTML = `<tr><td colspan="5" class="table-empty">No employees checked in today yet</td></tr>`;
+    } else {
+      bodyEl.innerHTML = list.map((r, i) => `<tr>
+        <td>${i + 1}</td>
+        <td><strong>${r.employee_name || 'Employee'}</strong></td>
+        <td><span class="badge badge-success">${formatTime(r.check_in_time) || '--'}</span></td>
+        <td>${r.check_out_time ? formatTime(r.check_out_time) : '<span class="badge badge-pending">In Progress</span>'}</td>
+        <td style="font-size:0.85rem;">${r.check_in_address ? formatAddress(r.check_in_address) : '--'}</td>
+      </tr>`).join('');
+    }
+  } else if (type === 'leave') {
+    const list = data.approvedLeavesToday || [];
+    titleEl.textContent = `Leave Today (${list.length})`;
+    headEl.innerHTML = `<tr><th>#</th><th>Employee Name</th><th>Leave Type</th><th>Duration</th><th>Reason</th></tr>`;
+    if (list.length === 0) {
+      bodyEl.innerHTML = `<tr><td colspan="5" class="table-empty">No employees on approved leave today</td></tr>`;
+    } else {
+      bodyEl.innerHTML = list.map((l, i) => `<tr>
+        <td>${i + 1}</td>
+        <td><strong>${l.employee_name || l.user_name || 'Employee'}</strong></td>
+        <td><span class="badge badge-info">${l.leave_type || 'Leave'}</span></td>
+        <td>${l.start_date} to ${l.end_date}</td>
+        <td>${l.reason || '--'}</td>
+      </tr>`).join('');
+    }
+  } else if (type === 'absent') {
+    const list = data.absentEmployees || [];
+    if (data.isSunday) {
+      titleEl.textContent = `Absent Today (Sunday - Non-Working Day)`;
+      headEl.innerHTML = `<tr><th>Notice</th></tr>`;
+      bodyEl.innerHTML = `<tr><td style="text-align:center; padding:1.5rem; color:#8e44ad; font-weight:600;">Today is Sunday. Employees are not marked absent.</td></tr>`;
+    } else if (data.isHoliday) {
+      titleEl.textContent = `Absent Today (Company Holiday)`;
+      headEl.innerHTML = `<tr><th>Notice</th></tr>`;
+      bodyEl.innerHTML = `<tr><td style="text-align:center; padding:1.5rem; color:#27ae60; font-weight:600;">Today is a Company Holiday. Employees are not marked absent.</td></tr>`;
+    } else {
+      titleEl.textContent = `Absent Today (${list.length})`;
+      headEl.innerHTML = `<tr><th>#</th><th>Employee Name</th><th>Username / Email</th><th>Status</th></tr>`;
+      if (list.length === 0) {
+        bodyEl.innerHTML = `<tr><td colspan="4" class="table-empty" style="color:#2ecc71; font-weight:600;">All employees are present or on approved leave today! 🎉</td></tr>`;
+      } else {
+        bodyEl.innerHTML = list.map((e, i) => `<tr>
+          <td>${i + 1}</td>
+          <td><strong>${e.full_name || e.name || e.username || 'Employee'}</strong></td>
+          <td>${e.username || e.email || '--'}</td>
+          <td><span class="badge badge-danger" style="background:#e74c3c; color:white;">Absent</span></td>
+        </tr>`).join('');
+      }
+    }
+  } else if (type === 'pending') {
+    const pLeaves = data.pendingLeaves || [];
+    const pWfhs = data.pendingWfh || [];
+    const total = pLeaves.length + pWfhs.length;
+    titleEl.textContent = `Pending Requests (${total})`;
+    headEl.innerHTML = `<tr><th>#</th><th>Type</th><th>Employee Name</th><th>Dates</th><th>Reason</th></tr>`;
+    if (total === 0) {
+      bodyEl.innerHTML = `<tr><td colspan="5" class="table-empty">No pending requests</td></tr>`;
+    } else {
+      let html = '';
+      let idx = 1;
+      pLeaves.forEach(l => {
+        html += `<tr>
+          <td>${idx++}</td>
+          <td><span class="badge badge-warning">Leave Request</span></td>
+          <td><strong>${l.employee_name || 'Employee'}</strong></td>
+          <td>${l.start_date} to ${l.end_date}</td>
+          <td>${l.reason || '--'}</td>
+        </tr>`;
+      });
+      pWfhs.forEach(w => {
+        html += `<tr>
+          <td>${idx++}</td>
+          <td><span class="badge badge-info">WFH Request</span></td>
+          <td><strong>${w.employee_name || 'Employee'}</strong></td>
+          <td>${w.start_date} to ${w.end_date}</td>
+          <td>${w.reason || '--'}</td>
+        </tr>`;
+      });
+      bodyEl.innerHTML = html;
+    }
+  }
+
+  openModal('statDetailsModal');
 }
 
 // ==================== EMPLOYEES ====================
