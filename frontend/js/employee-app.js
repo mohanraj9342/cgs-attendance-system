@@ -206,6 +206,26 @@ async function loadAttendanceStatus() {
       }
     } catch (e) {}
 
+    // Check if employee has an approved leave today & show reminder banner
+    let todayLeave = null;
+    try {
+      const leaveRes = await apiCall('/api/employee/leave-requests?user_id=' + user.userId);
+      if (leaveRes && leaveRes.success) {
+        const leaves = leaveRes.data.data || leaveRes.data || [];
+        todayLeave = (Array.isArray(leaves) ? leaves : []).find(l => 
+          (l.status || '').toLowerCase() === 'approved' && today >= l.start_date && today <= l.end_date
+        );
+        const leaveBanner = document.getElementById('todayLeaveReminder');
+        if (todayLeave && leaveBanner) {
+          const typeEl = document.getElementById('todayLeaveTypeText');
+          if (typeEl) typeEl.textContent = todayLeave.leave_type || 'Approved Leave';
+          leaveBanner.style.display = 'block';
+        } else if (leaveBanner) {
+          leaveBanner.style.display = 'none';
+        }
+      }
+    } catch (e) {}
+
     if (res && res.success) {
       const records = res.data || [];
       const todayRecord = records.find(r => r.date === today);
@@ -223,7 +243,11 @@ async function loadAttendanceStatus() {
         hideCameraUI();
         showCheckoutCameraUI();
       } else {
-        statusDiv.innerHTML = '<p class="text-muted">You have not checked in today. Click the button below to check in with your current location.</p>';
+        if (todayLeave) {
+          statusDiv.innerHTML = `<p style="color:#2980b9; font-weight:600;">🏖️ You are currently on approved leave today (${todayLeave.leave_type || 'Leave'}).</p>`;
+        } else {
+          statusDiv.innerHTML = '<p class="text-muted">You have not checked in today. Click the button below to check in with your current location.</p>';
+        }
         document.getElementById('btnCheckIn').style.display = '';
         document.getElementById('btnCheckOut').style.display = 'none';
         
