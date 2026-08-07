@@ -2037,14 +2037,16 @@ def checkin():
 
         # Handle Data (JSON or FormData)
         if request.is_json:
-            data = request.get_json()
+            data = request.get_json() or {}
             lat = data.get('latitude')
             lon = data.get('longitude')
             image_data = data.get('image')
+            client_address = data.get('address')
         else:
             lat = request.form.get('latitude')
             lon = request.form.get('longitude')
             image_data = request.form.get('image')
+            client_address = request.form.get('address')
         
 
         if not lat or not lon:
@@ -2090,7 +2092,6 @@ def checkin():
 
         # Get Address
         address = None
-        client_address = request_data.get('address') if isinstance(request_data, dict) else None
         if client_address and isinstance(client_address, str) and not is_raw_coordinate_str(client_address):
             address = client_address.strip()
         else:
@@ -2182,14 +2183,16 @@ def checkout():
         
         # Get request data - handle both JSON and form data
         if request.is_json:
-            data = request.get_json()
+            data = request.get_json() or {}
             image_data = data.get('image', '')
             raw_lat = data.get('latitude', 0)
             raw_lon = data.get('longitude', 0)
+            client_address = data.get('address')
         else:
             image_data = request.form.get('image', '')
             raw_lat = request.form.get('latitude', 0)
             raw_lon = request.form.get('longitude', 0)
+            client_address = request.form.get('address')
         
         try:
             latitude = float(raw_lat)
@@ -2223,7 +2226,6 @@ def checkout():
         
         # Get address with fallback
         address = None
-        client_address = data.get('address') if isinstance(data, dict) else None
         if client_address and isinstance(client_address, str) and not is_raw_coordinate_str(client_address):
             address = client_address.strip()
         else:
