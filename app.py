@@ -1339,22 +1339,26 @@ def get_monthly_report():
         """)
         employees = cursor.fetchall()
 
-        # Fetch attendance counts per employee for this month
+        # Fetch attendance records for this month
         cursor.execute("""
-            SELECT user_id, COUNT(*) as present_count
+            SELECT user_id, date
             FROM attendance
             WHERE date BETWEEN %s AND %s AND check_in_time IS NOT NULL
-            GROUP BY user_id
         """, (first_day, last_day))
         attendance_rows = cursor.fetchall()
         attendance_map = {}
         for row in attendance_rows:
             uid = row['user_id'] if isinstance(row, dict) else row[0]
-            cnt = row['present_count'] if isinstance(row, dict) else row[1]
-            attendance_map[uid] = int(cnt)
+            d = row['date'] if isinstance(row, dict) else row[1]
+            if isinstance(d, str):
+                d = datetime.strptime(d, '%Y-%m-%d').date()
+            elif isinstance(d, datetime):
+                d = d.date()
+            if uid not in attendance_map:
+                attendance_map[uid] = set()
+            attendance_map[uid].add(d)
 
         # Fetch approved leave days per employee for this month
-        # A leave request covers start_date to end_date; count only days within the month
         cursor.execute("""
             SELECT user_id, start_date, end_date
             FROM leave_requests
@@ -1370,22 +1374,26 @@ def get_monthly_report():
             ed = row['end_date'] if isinstance(row, dict) else row[2]
             if isinstance(sd, str):
                 sd = datetime.strptime(sd, '%Y-%m-%d').date()
+            elif isinstance(sd, datetime):
+                sd = sd.date()
             if isinstance(ed, str):
                 ed = datetime.strptime(ed, '%Y-%m-%d').date()
+            elif isinstance(ed, datetime):
+                ed = ed.date()
             # Clamp to month boundaries
             sd = max(sd, first_day)
             ed = min(ed, last_day)
-            # Count only working days within the leave range
-            leave_days = 0
+            # Add only working days within the leave range
             ld = sd
             while ld <= ed:
                 is_sun = ld.weekday() == 6
                 is_4sat = ld.weekday() == 5 and 22 <= ld.day <= 28
                 is_hol = ld in holiday_dates
                 if not is_sun and not is_4sat and not is_hol:
-                    leave_days += 1
+                    if uid not in leave_map:
+                        leave_map[uid] = set()
+                    leave_map[uid].add(ld)
                 ld += timedelta(days=1)
-            leave_map[uid] = leave_map.get(uid, 0) + leave_days
 
         conn.close()
 
@@ -1417,18 +1425,25 @@ def get_monthly_report():
             # If employee joined after this month ends, skip them or show 0
             if emp_start > last_day:
                 report.append({
+                    'user_id': uid,
                     'employee_name': name,
                     'username': uname,
                     'department': dept or 'General',
                     'total_present': 0,
                     'approved_leave': 0,
                     'absent': 0,
-                    'working_days': 0
+                    'working_days': 0,
+                    'leave_dates': [],
+                    'absent_dates': []
                 })
                 continue
 
-            # Calculate per-employee working days from their effective start
+            present_dates = attendance_map.get(uid, set())
+            leave_dates = leave_map.get(uid, set())
+
+            # Calculate per-employee working days and absent dates from their effective start
             emp_working_days = 0
+            absent_dates = []
             d = emp_start
             while d <= last_day:
                 is_sunday = d.weekday() == 6
@@ -1436,20 +1451,21 @@ def get_monthly_report():
                 is_holiday = d in holiday_dates
                 if not is_sunday and not is_4th_saturday and not is_holiday:
                     emp_working_days += 1
+                    if d not in present_dates and d not in leave_dates:
+                        absent_dates.append(d.strftime('%Y-%m-%d'))
                 d += timedelta(days=1)
 
-            present = attendance_map.get(uid, 0)
-            approved_leave = leave_map.get(uid, 0)
-            absent = max(0, emp_working_days - present - approved_leave)
-
             report.append({
+                'user_id': uid,
                 'employee_name': name,
                 'username': uname,
                 'department': dept or 'General',
-                'total_present': present,
-                'approved_leave': approved_leave,
-                'absent': absent,
-                'working_days': emp_working_days
+                'total_present': len(present_dates),
+                'approved_leave': len(leave_dates),
+                'absent': len(absent_dates),
+                'working_days': emp_working_days,
+                'leave_dates': sorted([ld.strftime('%Y-%m-%d') for ld in leave_dates]),
+                'absent_dates': absent_dates
             })
 
         return jsonify({
