@@ -587,7 +587,7 @@ async function loadAttendanceHistory() {
     }
 
     // Build 45-day continuous grid
-    const fullGrid = buildFullAttendanceGrid(records, holidaysList, leaveList, wfhList, 45);
+    const fullGrid = buildFullAttendanceGrid(records, holidaysList, leaveList, wfhList, 45, user.createdAt);
     window.myFullAttendanceGrid = fullGrid;
 
     if (fullGrid.length === 0) {

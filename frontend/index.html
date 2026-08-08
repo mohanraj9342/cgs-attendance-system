@@ -321,7 +321,8 @@
                     userId: result.data.user_id,
                     username: result.data.username,
                     employeeName: result.data.employee_name,
-                    role: result.data.role
+                    role: result.data.role,
+                    createdAt: result.data.created_at
                 };
                 
                 console.log("[Index] Login successful, user data:", userInfo);
@@ -331,6 +332,7 @@
                 localStorage.setItem("username", userInfo.username);
                 localStorage.setItem("employeeName", userInfo.employeeName);
                 localStorage.setItem("role", userInfo.role);
+                localStorage.setItem("createdAt", userInfo.createdAt);
                 
                 // Also store as cgs_user for compatibility
                 localStorage.setItem("cgs_user", JSON.stringify(userInfo));

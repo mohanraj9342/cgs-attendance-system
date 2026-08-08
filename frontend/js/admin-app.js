@@ -494,8 +494,15 @@ async function openEmployeeProfile(userId, employeeName) {
       wfhList = wfhRes.data.data || wfhRes.data || [];
     }
 
+    // Find employee join date from allEmployees array
+    let joinDate = null;
+    const emp = allEmployees.find(e => String(e.user_id) === String(userId));
+    if (emp && emp.created_at) {
+      joinDate = emp.created_at;
+    }
+
     // Build 45-day continuous grid
-    const fullGrid = buildFullAttendanceGrid(attList, holidaysList, leaveList, wfhList, 45);
+    const fullGrid = buildFullAttendanceGrid(attList, holidaysList, leaveList, wfhList, 45, joinDate);
     window.currentProfileFullGrid = fullGrid;
 
     // Render 45-day attendance table

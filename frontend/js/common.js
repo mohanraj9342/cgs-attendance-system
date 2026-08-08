@@ -368,9 +368,19 @@ if (!document.querySelector("style[data-animations]")) {
  * Generates a complete continuous array of date objects for the past N days.
  * Includes Present, Absent, Sunday, Holiday, Leave, and WFH statuses.
  */
-function buildFullAttendanceGrid(attList = [], holidaysList = [], leaveList = [], wfhList = [], daysCount = 45) {
+function buildFullAttendanceGrid(attList = [], holidaysList = [], leaveList = [], wfhList = [], daysCount = 45, joinDate = null) {
   const result = [];
   const today = new Date();
+  
+  let joinDateStr = null;
+  if (joinDate) {
+    // try to format joinDate as YYYY-MM-DD
+    if (typeof joinDate === 'string') {
+      joinDateStr = joinDate.split(' ')[0].split('T')[0];
+    } else if (joinDate instanceof Date) {
+      joinDateStr = new Date(joinDate.getTime() - (joinDate.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+    }
+  }
   
   // Index attendance by date string (YYYY-MM-DD)
   const attMap = {};
@@ -396,6 +406,12 @@ function buildFullAttendanceGrid(attList = [], holidaysList = [], leaveList = []
 
     // Format local YYYY-MM-DD
     const dateStr = new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+    
+    // Skip if date is before join date
+    if (joinDateStr && dateStr < joinDateStr) {
+      continue;
+    }
+    
     const dayOfWeek = d.getDay(); // 0 is Sunday
 
     if (attMap[dateStr]) {
