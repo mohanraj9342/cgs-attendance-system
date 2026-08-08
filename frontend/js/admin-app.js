@@ -1166,6 +1166,7 @@ async function loadMonthlyReport() {
       window.currentMonthlyReport = report;
       window.currentMonthlyReportMonth = month;
       const workingDays = data.working_days || 0;
+      window.currentMonthlyWorkingDays = workingDays;
 
       if (summaryDiv) {
         summaryDiv.textContent = `Working days in this period: ${workingDays}`;
@@ -1204,8 +1205,13 @@ function downloadMonthlyReportExcel() {
     return;
   }
 
-  const headers = ['Employee Name', 'Department', 'Total Present', 'Approved Leave', 'Absent'];
-  const rows = [headers];
+  const workingDays = window.currentMonthlyWorkingDays || 0;
+
+  const rows = [
+    [`"Working days in this period: ${workingDays}"`],
+    [], // Empty row for spacing
+    ['Employee Name', 'Department', 'Total Present', 'Approved Leave', 'Absent']
+  ];
 
   report.forEach(r => {
     rows.push([
