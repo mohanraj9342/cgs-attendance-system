@@ -1163,6 +1163,8 @@ async function loadMonthlyReport() {
     if (res && res.success) {
       const data = res.data.data || res.data;
       const report = data.report || [];
+      window.currentMonthlyReport = report;
+      window.currentMonthlyReportMonth = month;
       const workingDays = data.working_days || 0;
 
       if (summaryDiv) {
@@ -1188,4 +1190,38 @@ async function loadMonthlyReport() {
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Error loading report</td></tr>';
   }
+}
+
+function downloadMonthlyReportExcel() {
+  const report = window.currentMonthlyReport;
+  const month = window.currentMonthlyReportMonth;
+  if (!report || report.length === 0) {
+    toast('No monthly report data available to download', 'warning');
+    return;
+  }
+
+  const headers = ['Employee Name', 'Department', 'Total Present', 'Approved Leave', 'Absent'];
+  const rows = [headers];
+
+  report.forEach(r => {
+    rows.push([
+      `"${r.employee_name || ''}"`,
+      `"${r.department || 'General'}"`,
+      `"${r.total_present || 0}"`,
+      `"${r.approved_leave || 0}"`,
+      `"${r.absent || 0}"`
+    ]);
+  });
+
+  const csvContent = '\uFEFF' + rows.map(e => e.join(',')).join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', `Monthly_Attendance_Report_${month}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  toast(`Downloaded Monthly Report for ${month}`, 'success');
 }
