@@ -13,7 +13,8 @@ function getCurrentUser() {
     userId: localStorage.getItem("userId"),
     username: localStorage.getItem("username"),
     role: localStorage.getItem("role"),
-    employeeName: localStorage.getItem("employeeName")
+    employeeName: localStorage.getItem("employeeName"),
+    createdAt: localStorage.getItem("createdAt")
   };
 }
 

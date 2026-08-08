@@ -596,7 +596,8 @@ def login():
                     'user_id': user['user_id'],
                     'username': user['username'],
                     'role': user['role'],
-                    'employee_name': user['employee_name'] or username
+                    'employee_name': user['employee_name'] or username,
+                    'created_at': user['created_at']
                 })
             else:
                 flash(f'Welcome {user["employee_name"] or username}!', 'success')
@@ -1331,9 +1332,9 @@ def get_monthly_report():
                 working_days += 1
             d += timedelta(days=1)
 
-        # Fetch all employees
+        # Fetch all employees (include created_at for join date)
         cursor.execute("""
-            SELECT user_id, employee_name, username, department
+            SELECT user_id, employee_name, username, department, created_at
             FROM users WHERE role = 'employee' ORDER BY user_id ASC
         """)
         employees = cursor.fetchall()
@@ -1388,17 +1389,58 @@ def get_monthly_report():
 
         conn.close()
 
-        # Build report
+        # Build report (per-employee working days based on join date)
         report = []
         for emp in employees:
             uid = emp['user_id'] if isinstance(emp, dict) else emp[0]
             name = emp['employee_name'] if isinstance(emp, dict) else emp[1]
             uname = emp['username'] if isinstance(emp, dict) else emp[2]
             dept = emp['department'] if isinstance(emp, dict) else emp[3]
+            created_at_raw = emp['created_at'] if isinstance(emp, dict) else emp[4]
+
+            # Determine employee join date
+            emp_join_date = first_day
+            if created_at_raw:
+                if isinstance(created_at_raw, str):
+                    try:
+                        emp_join_date = datetime.strptime(created_at_raw.split(' ')[0].split('T')[0], '%Y-%m-%d').date()
+                    except (ValueError, IndexError):
+                        emp_join_date = first_day
+                elif isinstance(created_at_raw, datetime):
+                    emp_join_date = created_at_raw.date()
+                elif isinstance(created_at_raw, date):
+                    emp_join_date = created_at_raw
+
+            # Employee's effective start for this month (max of month start and join date)
+            emp_start = max(first_day, emp_join_date)
+
+            # If employee joined after this month ends, skip them or show 0
+            if emp_start > last_day:
+                report.append({
+                    'employee_name': name,
+                    'username': uname,
+                    'department': dept or 'General',
+                    'total_present': 0,
+                    'approved_leave': 0,
+                    'absent': 0,
+                    'working_days': 0
+                })
+                continue
+
+            # Calculate per-employee working days from their effective start
+            emp_working_days = 0
+            d = emp_start
+            while d <= last_day:
+                is_sunday = d.weekday() == 6
+                is_4th_saturday = d.weekday() == 5 and 22 <= d.day <= 28
+                is_holiday = d in holiday_dates
+                if not is_sunday and not is_4th_saturday and not is_holiday:
+                    emp_working_days += 1
+                d += timedelta(days=1)
 
             present = attendance_map.get(uid, 0)
             approved_leave = leave_map.get(uid, 0)
-            absent = max(0, working_days - present - approved_leave)
+            absent = max(0, emp_working_days - present - approved_leave)
 
             report.append({
                 'employee_name': name,
@@ -1406,7 +1448,8 @@ def get_monthly_report():
                 'department': dept or 'General',
                 'total_present': present,
                 'approved_leave': approved_leave,
-                'absent': absent
+                'absent': absent,
+                'working_days': emp_working_days
             })
 
         return jsonify({
