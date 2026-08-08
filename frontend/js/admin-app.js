@@ -1177,7 +1177,11 @@ async function loadMonthlyReport() {
       }
 
       tbody.innerHTML = report.map(r => `<tr>
-        <td><strong>${r.employee_name}</strong></td>
+        <td>
+          <a href="#" onclick="openMonthlyReportDetails('${r.user_id}'); return false;" style="color:var(--primary-color); font-weight:600; text-decoration:none;">
+            ${r.employee_name}
+          </a>
+        </td>
         <td>${r.department || 'General'}</td>
         <td><span class="badge badge-success">${r.total_present}</span></td>
         <td><span class="badge badge-warning">${r.approved_leave}</span></td>
@@ -1224,4 +1228,39 @@ function downloadMonthlyReportExcel() {
   document.body.removeChild(link);
 
   toast(`Downloaded Monthly Report for ${month}`, 'success');
+}
+
+function openMonthlyReportDetails(userId) {
+  const report = window.currentMonthlyReport || [];
+  const empData = report.find(r => String(r.user_id) === String(userId));
+  
+  if (!empData) return;
+
+  document.getElementById('monthlyReportDetailsTitle').textContent = `${empData.employee_name} - ${window.currentMonthlyReportMonth}`;
+  
+  // Absent Days
+  const absentCount = empData.absent_dates ? empData.absent_dates.length : 0;
+  document.getElementById('mrAbsentCount').textContent = absentCount;
+  const absentContainer = document.getElementById('mrAbsentDates');
+  if (absentCount === 0) {
+    absentContainer.innerHTML = '<span style="color:#718096; font-style:italic;">No absent days in this period.</span>';
+  } else {
+    absentContainer.innerHTML = `<div style="display:flex; flex-wrap:wrap; gap:8px;">
+      ${empData.absent_dates.map(d => `<span class="badge" style="background:#fff; border:1px solid #fc8181; color:#c53030;">${d}</span>`).join('')}
+    </div>`;
+  }
+
+  // Leave Days
+  const leaveCount = empData.leave_dates ? empData.leave_dates.length : 0;
+  document.getElementById('mrLeaveCount').textContent = leaveCount;
+  const leaveContainer = document.getElementById('mrLeaveDates');
+  if (leaveCount === 0) {
+    leaveContainer.innerHTML = '<span style="color:#718096; font-style:italic;">No leave days in this period.</span>';
+  } else {
+    leaveContainer.innerHTML = `<div style="display:flex; flex-wrap:wrap; gap:8px;">
+      ${empData.leave_dates.map(d => `<span class="badge" style="background:#fff; border:1px solid #fbd38d; color:#dd6b20;">${d}</span>`).join('')}
+    </div>`;
+  }
+
+  document.getElementById('monthlyReportDetailsModal').classList.add('active');
 }
