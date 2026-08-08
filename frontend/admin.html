@@ -43,6 +43,11 @@
             <span class="nav-icon">&#128100;</span> Employee-Wise Attendance
           </button>
         </li>
+        <li class="nav-item">
+          <button class="nav-link" onclick="showSection('monthly-report', this)" id="nav-monthly-report">
+            <span class="nav-icon">&#128202;</span> Monthly Report
+          </button>
+        </li>
 
         <li class="nav-section">Requests</li>
         <li class="nav-item">
@@ -237,6 +242,33 @@
                 </thead>
                 <tbody id="employeeWiseTableBody">
                   <tr><td colspan="4" class="table-empty">Loading...</td></tr>
+                </tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== MONTHLY REPORT SECTION ==================== -->
+        <div class="section-content" id="section-monthly-report">
+          <div class="card">
+            <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <h3>Monthly Attendance Report</h3>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <select class="form-select" id="monthlyReportMonthSelect" onchange="loadMonthlyReport()" style="width:auto; min-width:160px;"></select>
+              </div>
+            </div>
+            <div id="monthlyReportSummary" style="padding:10px 20px; font-size:0.9rem; color:#555;"></div>
+            <div class="card-body" style="padding:0;">
+              <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Employee Name</th><th>Department</th><th>Total Present</th><th>Approved Leave</th><th>Absent</th>
+                  </tr>
+                </thead>
+                <tbody id="monthlyReportTableBody">
+                  <tr><td colspan="5" class="table-empty">Select a month to view report</td></tr>
                 </tbody>
               </table>
               </div>

@@ -76,7 +76,7 @@ function showSection(section, btn) {
   document.getElementById('section-' + section).classList.add('active');
   if (btn) btn.classList.add('active');
 
-  const titles = {overview:'Dashboard',employees:'Employees',attendance:'Attendance',leaves:'Leave Requests',wfh:'WFH Requests',holidays:'Holidays', 'employee-wise': 'Employee-Wise Attendance'};
+  const titles = {overview:'Dashboard',employees:'Employees',attendance:'Attendance',leaves:'Leave Requests',wfh:'WFH Requests',holidays:'Holidays', 'employee-wise': 'Employee-Wise Attendance', 'monthly-report': 'Monthly Report'};
   document.getElementById('pageTitle').textContent = titles[section] || 'Dashboard';
 
   if (section === 'employees' || section === 'employee-wise') loadEmployeesList();
@@ -85,6 +85,7 @@ function showSection(section, btn) {
   if (section === 'wfh') loadWfhData();
 
   if (section === 'holidays') loadHolidayData();
+  if (section === 'monthly-report') { populateMonthSelector(); loadMonthlyReport(); }
 
   // Auto-close sidebar on mobile after nav click
   closeSidebar();
@@ -1112,5 +1113,70 @@ async function deleteHoliday(id, name) {
     }
   } catch (err) {
     toast('Error deleting holiday', 'error');
+  }
+}
+
+// ==================== MONTHLY REPORT ====================
+
+function populateMonthSelector() {
+  const select = document.getElementById('monthlyReportMonthSelect');
+  if (!select || select.options.length > 0) return; // Already populated
+
+  const today = new Date();
+  const months = [];
+  // Generate last 2 months + current month (total 3 options)
+  for (let i = 2; i >= 0; i--) {
+    const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+    const val = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const label = d.toLocaleString('default', { month: 'short' }) + ' ' + d.getFullYear();
+    months.push({ val, label });
+  }
+
+  select.innerHTML = months.map((m, idx) => 
+    `<option value="${m.val}" ${idx === months.length - 1 ? 'selected' : ''}>${m.label}</option>`
+  ).join('');
+}
+
+async function loadMonthlyReport() {
+  const select = document.getElementById('monthlyReportMonthSelect');
+  const tbody = document.getElementById('monthlyReportTableBody');
+  const summaryDiv = document.getElementById('monthlyReportSummary');
+  if (!select || !tbody) return;
+
+  const month = select.value;
+  if (!month) return;
+
+  tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Loading...</td></tr>';
+  if (summaryDiv) summaryDiv.textContent = '';
+
+  try {
+    const res = await apiCall('/api/admin/monthly-report?month=' + month);
+    if (res && res.success) {
+      const data = res.data.data || res.data;
+      const report = data.report || [];
+      const workingDays = data.working_days || 0;
+
+      if (summaryDiv) {
+        summaryDiv.textContent = `Working days in this period: ${workingDays}`;
+      }
+
+      if (report.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="table-empty">No data available for this month</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = report.map(r => `<tr>
+        <td><strong>${r.employee_name}</strong></td>
+        <td>${r.department || 'General'}</td>
+        <td><span class="badge badge-success">${r.total_present}</span></td>
+        <td><span class="badge badge-warning">${r.approved_leave}</span></td>
+        <td><span class="badge badge-danger">${r.absent}</span></td>
+      </tr>`).join('');
+    } else {
+      const errMsg = (res && res.data && res.data.message) || 'Failed to load report';
+      tbody.innerHTML = `<tr><td colspan="5" class="table-empty">${errMsg}</td></tr>`;
+    }
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Error loading report</td></tr>';
   }
 }
