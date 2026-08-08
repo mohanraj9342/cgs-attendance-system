@@ -103,28 +103,41 @@ async function autoResolveGeoAddresses() {
   }
 }
 
-// Get geolocation
+// Get geolocation (with fallback retry for slow GPS devices)
 async function getLocation() {
-    return new Promise((resolve, reject) => {
-        if (!navigator.geolocation) {
-            reject(new Error("Geolocation not supported"));
-            return;
-        }
+    function tryGetPosition(options) {
+        return new Promise((resolve, reject) => {
+            if (!navigator.geolocation) {
+                reject(new Error("Geolocation not supported"));
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    resolve({
+                        latitude: position.coords.latitude,
+                        longitude: position.coords.longitude,
+                        accuracy: position.coords.accuracy
+                    });
+                },
+                (error) => {
+                    reject(error);
+                },
+                options
+            );
+        });
+    }
 
-        navigator.geolocation.getCurrentPosition(
-            (position) => {
-                resolve({
-                    latitude: position.coords.latitude,
-                    longitude: position.coords.longitude,
-                    accuracy: position.coords.accuracy
-                });
-            },
-            (error) => {
-                reject(new Error(`Geolocation error: ${error.message}`));
-            },
-            { enableHighAccuracy: true, timeout: 10000 }
-        );
-    });
+    // Attempt 1: High accuracy with 15s timeout
+    try {
+        return await tryGetPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    } catch (err1) {
+        // Attempt 2: Lower accuracy (cell/WiFi) with 20s timeout — works on slow GPS phones
+        try {
+            return await tryGetPosition({ enableHighAccuracy: false, timeout: 20000, maximumAge: 120000 });
+        } catch (err2) {
+            throw new Error("Unable to get your location. Please ensure GPS/Location is enabled and try again.");
+        }
+    }
 }
 
 // Capture photo from camera
