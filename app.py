@@ -8,6 +8,7 @@ import base64
 import requests
 import json
 import math
+import calendar
 from dotenv import load_dotenv
 import logging
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -1273,6 +1274,153 @@ def get_employee_report(user_id):
     except Exception as e:
         logger.error(f"Employee report error: {e}")
         return jsonify({'success': False, 'message': f'Error generating report: {str(e)}'}), 500
+
+@app.route('/api/admin/monthly-report', methods=['GET'])
+@admin_required
+def get_monthly_report():
+    """Get monthly attendance report for all employees"""
+    try:
+        month_str = request.args.get('month')  # Expected format: YYYY-MM
+        if not month_str:
+            now = date.today()
+            month_str = now.strftime('%Y-%m')
+
+        try:
+            year, month = int(month_str.split('-')[0]), int(month_str.split('-')[1])
+        except (ValueError, IndexError):
+            return jsonify({'success': False, 'message': 'Invalid month format. Use YYYY-MM'}), 400
+
+        # Calculate month boundaries
+        first_day = date(year, month, 1)
+        last_day_num = calendar.monthrange(year, month)[1]
+        last_day = date(year, month, last_day_num)
+
+        # If the selected month is the current month, cap at today
+        today = date.today()
+        if last_day > today:
+            last_day = today
+
+        # If the first day of the month is in the future, return empty
+        if first_day > today:
+            return jsonify({'success': True, 'data': {'month': month_str, 'report': [], 'working_days': 0}}), 200
+
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        # Fetch company holidays for this month
+        cursor.execute("""
+            SELECT holiday_date FROM holidays
+            WHERE holiday_date BETWEEN %s AND %s
+        """, (first_day, last_day))
+        holiday_rows = cursor.fetchall()
+        holiday_dates = set()
+        for h in holiday_rows:
+            hd = h['holiday_date'] if isinstance(h, dict) else h[0]
+            if isinstance(hd, str):
+                hd = datetime.strptime(hd, '%Y-%m-%d').date()
+            holiday_dates.add(hd)
+
+        # Calculate working days (exclude Sundays, 4th Saturdays, and holidays)
+        working_days = 0
+        d = first_day
+        while d <= last_day:
+            is_sunday = d.weekday() == 6
+            is_4th_saturday = d.weekday() == 5 and 22 <= d.day <= 28
+            is_holiday = d in holiday_dates
+            if not is_sunday and not is_4th_saturday and not is_holiday:
+                working_days += 1
+            d += timedelta(days=1)
+
+        # Fetch all employees
+        cursor.execute("""
+            SELECT user_id, employee_name, username, department
+            FROM users WHERE role = 'employee' ORDER BY user_id ASC
+        """)
+        employees = cursor.fetchall()
+
+        # Fetch attendance counts per employee for this month
+        cursor.execute("""
+            SELECT user_id, COUNT(*) as present_count
+            FROM attendance
+            WHERE date BETWEEN %s AND %s AND check_in_time IS NOT NULL
+            GROUP BY user_id
+        """, (first_day, last_day))
+        attendance_rows = cursor.fetchall()
+        attendance_map = {}
+        for row in attendance_rows:
+            uid = row['user_id'] if isinstance(row, dict) else row[0]
+            cnt = row['present_count'] if isinstance(row, dict) else row[1]
+            attendance_map[uid] = int(cnt)
+
+        # Fetch approved leave days per employee for this month
+        # A leave request covers start_date to end_date; count only days within the month
+        cursor.execute("""
+            SELECT user_id, start_date, end_date
+            FROM leave_requests
+            WHERE status IN ('approved', 'Approved')
+              AND start_date <= %s AND end_date >= %s
+        """, (last_day, first_day))
+        leave_rows = cursor.fetchall()
+
+        leave_map = {}
+        for row in leave_rows:
+            uid = row['user_id'] if isinstance(row, dict) else row[0]
+            sd = row['start_date'] if isinstance(row, dict) else row[1]
+            ed = row['end_date'] if isinstance(row, dict) else row[2]
+            if isinstance(sd, str):
+                sd = datetime.strptime(sd, '%Y-%m-%d').date()
+            if isinstance(ed, str):
+                ed = datetime.strptime(ed, '%Y-%m-%d').date()
+            # Clamp to month boundaries
+            sd = max(sd, first_day)
+            ed = min(ed, last_day)
+            # Count only working days within the leave range
+            leave_days = 0
+            ld = sd
+            while ld <= ed:
+                is_sun = ld.weekday() == 6
+                is_4sat = ld.weekday() == 5 and 22 <= ld.day <= 28
+                is_hol = ld in holiday_dates
+                if not is_sun and not is_4sat and not is_hol:
+                    leave_days += 1
+                ld += timedelta(days=1)
+            leave_map[uid] = leave_map.get(uid, 0) + leave_days
+
+        conn.close()
+
+        # Build report
+        report = []
+        for emp in employees:
+            uid = emp['user_id'] if isinstance(emp, dict) else emp[0]
+            name = emp['employee_name'] if isinstance(emp, dict) else emp[1]
+            uname = emp['username'] if isinstance(emp, dict) else emp[2]
+            dept = emp['department'] if isinstance(emp, dict) else emp[3]
+
+            present = attendance_map.get(uid, 0)
+            approved_leave = leave_map.get(uid, 0)
+            absent = max(0, working_days - present - approved_leave)
+
+            report.append({
+                'employee_name': name,
+                'username': uname,
+                'department': dept or 'General',
+                'total_present': present,
+                'approved_leave': approved_leave,
+                'absent': absent
+            })
+
+        return jsonify({
+            'success': True,
+            'data': {
+                'month': month_str,
+                'working_days': working_days,
+                'report': report
+            }
+        }), 200
+
+    except Exception as e:
+        logger.error(f"Monthly report error: {e}")
+        return jsonify({'success': False, 'message': f'Error generating monthly report: {str(e)}'}), 500
 
 @app.route('/api/admin/settings', methods=['GET'])
 @admin_required
