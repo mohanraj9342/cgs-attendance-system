@@ -3,7 +3,7 @@
 let attendanceMap = null;
 
 let allEmployees = [];
-let companyHolidays = [];
+let companyHolidays = {};
 
 // -- Init --
 document.addEventListener('DOMContentLoaded', () => {
@@ -25,7 +25,9 @@ async function fetchHolidaysForDatePickers() {
     const res = await apiCall('/api/admin/holidays');
     if (res && res.success) {
       const responseData = res.data.data || res.data;
-      companyHolidays = (responseData.holidays || []).map(h => h.holiday_date);
+      const holidays = responseData.holidays || [];
+      companyHolidays = {};
+      holidays.forEach(h => { companyHolidays[h.holiday_date] = h.holiday_name || 'Company Holiday'; });
     }
   } catch(e) {}
 }
@@ -39,9 +41,9 @@ function initHolidayDatePickers() {
       const isSunday = dayElem.dateObj.getDay() === 0;
       const is4thSaturday = dayElem.dateObj.getDay() === 6 && dayElem.dateObj.getDate() >= 22 && dayElem.dateObj.getDate() <= 28;
 
-      if (companyHolidays.includes(localDate)) {
+      if (companyHolidays[localDate]) {
         dayElem.classList.add('holiday-date');
-        dayElem.title = "Company Holiday";
+        dayElem.title = companyHolidays[localDate];
       } else if (isSunday || is4thSaturday) {
         dayElem.classList.add('sunday-date');
         dayElem.title = isSunday ? "Sunday" : "4th Saturday";
