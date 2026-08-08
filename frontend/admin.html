@@ -255,6 +255,9 @@
             <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <h3>Monthly Attendance Report</h3>
               <div style="display:flex; align-items:center; gap:10px;">
+                <button class="btn btn-success" onclick="downloadMonthlyReportExcel()" style="padding: 6px 12px; font-size: 0.9rem; background: #00b09b; border: none; color: white; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                  <span style="font-size: 1.1rem;">📊</span> Download Excel
+                </button>
                 <select class="form-select" id="monthlyReportMonthSelect" onchange="loadMonthlyReport()" style="width:auto; min-width:160px;"></select>
               </div>
             </div>
