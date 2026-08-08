@@ -1037,25 +1037,25 @@ img { max-width: 100%; height: auto; }
 
 
 /* Flatpickr Holiday Customization */
-.flatpickr-day.holiday-date {
+.flatpickr-day.holiday-date:not(.today) {
+  background: #27ae60 !important;
+  color: white !important;
+  border-color: #27ae60 !important;
+  font-weight: bold;
+}
+.flatpickr-day.holiday-date:not(.today):hover {
+  background: #2ecc71 !important;
+  border-color: #2ecc71 !important;
+}
+
+/* Flatpickr Sunday and 4th Saturday Customization */
+.flatpickr-day.sunday-date:not(.today) {
   background: #d63031 !important;
   color: white !important;
   border-color: #d63031 !important;
   font-weight: bold;
 }
-.flatpickr-day.holiday-date:hover {
+.flatpickr-day.sunday-date:not(.today):hover {
   background: #c0392b !important;
   border-color: #c0392b !important;
-}
-
-/* Flatpickr Sunday Customization */
-.flatpickr-day.sunday-date {
-  background: #8e44ad !important;
-  color: white !important;
-  border-color: #8e44ad !important;
-  font-weight: bold;
-}
-.flatpickr-day.sunday-date:hover {
-  background: #71368a !important;
-  border-color: #71368a !important;
 }

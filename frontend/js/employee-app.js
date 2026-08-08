@@ -48,13 +48,14 @@ function initHolidayDatePickers() {
     onDayCreate: function(dObj, dStr, fp, dayElem) {
       const localDate = new Date(dayElem.dateObj.getTime() - (dayElem.dateObj.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
       const isSunday = dayElem.dateObj.getDay() === 0;
+      const is4thSaturday = dayElem.dateObj.getDay() === 6 && dayElem.dateObj.getDate() >= 22 && dayElem.dateObj.getDate() <= 28;
 
       if (companyHolidays.includes(localDate)) {
         dayElem.classList.add('holiday-date');
         dayElem.title = "Company Holiday";
-      } else if (isSunday) {
+      } else if (isSunday || is4thSaturday) {
         dayElem.classList.add('sunday-date');
-        dayElem.title = "Sunday";
+        dayElem.title = isSunday ? "Sunday" : "4th Saturday";
       }
     }
   };
