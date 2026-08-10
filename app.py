@@ -517,6 +517,90 @@ def get_company_setting(cursor, setting_key):
     except Exception:
         return None
 
+
+def get_leave_balance(cursor, user_id):
+    """
+    Calculate dynamic leave balance for an employee.
+    Rules:
+    - 1 leave accrued per month the employee is active (in the current year).
+    - Accrued months include all past months + the current month.
+    - Resets at the start of each year (no carry-over from previous years).
+    - If employee joined mid-year, accrual starts from their join month.
+    Returns a dict with: accrued, taken, available, year
+    """
+    today = date.today()
+    current_year = today.year
+    current_month = today.month
+
+    # Get employee join date
+    cursor.execute("SELECT created_at FROM users WHERE user_id = %s", (user_id,))
+    user_row = cursor.fetchone()
+    if not user_row:
+        return {'accrued': 0, 'taken': 0, 'available': 0, 'year': current_year}
+
+    created_at_raw = user_row['created_at'] if isinstance(user_row, dict) else user_row[0]
+    join_date = None
+    if created_at_raw:
+        if isinstance(created_at_raw, str):
+            try:
+                join_date = datetime.strptime(created_at_raw.split(' ')[0].split('T')[0], '%Y-%m-%d').date()
+            except (ValueError, IndexError):
+                join_date = date(current_year, 1, 1)
+        elif isinstance(created_at_raw, datetime):
+            join_date = created_at_raw.date()
+        elif isinstance(created_at_raw, date):
+            join_date = created_at_raw
+    if not join_date:
+        join_date = date(current_year, 1, 1)
+
+    # Calculate accrued leaves for the current year
+    if join_date.year < current_year:
+        # Employee joined before this year — accrued = current_month (Jan=1, Feb=2, ..., Aug=8)
+        accrued = current_month
+    elif join_date.year == current_year:
+        # Employee joined this year — accrued months from join month to current month (inclusive)
+        accrued = max(0, current_month - join_date.month + 1)
+    else:
+        # Employee hasn't joined yet (future date)
+        accrued = 0
+
+    # Count approved leave days taken this year
+    year_start = date(current_year, 1, 1)
+    year_end = date(current_year, 12, 31)
+    cursor.execute("""
+        SELECT start_date, end_date FROM leave_requests
+        WHERE user_id = %s AND status IN ('approved', 'Approved')
+          AND start_date <= %s AND end_date >= %s
+    """, (user_id, year_end, year_start))
+    leave_rows = cursor.fetchall()
+
+    taken = 0
+    for row in leave_rows:
+        sd = row['start_date'] if isinstance(row, dict) else row[0]
+        ed = row['end_date'] if isinstance(row, dict) else row[1]
+        if isinstance(sd, str):
+            sd = datetime.strptime(sd, '%Y-%m-%d').date()
+        elif isinstance(sd, datetime):
+            sd = sd.date()
+        if isinstance(ed, str):
+            ed = datetime.strptime(ed, '%Y-%m-%d').date()
+        elif isinstance(ed, datetime):
+            ed = ed.date()
+        # Clamp to current year
+        sd = max(sd, year_start)
+        ed = min(ed, year_end)
+        # Count inclusive days
+        taken += (ed - sd).days + 1
+
+    available = max(0, accrued - taken)
+
+    return {
+        'accrued': accrued,
+        'taken': taken,
+        'available': available,
+        'year': current_year
+    }
+
 # ====================== HEALTH CHECK ======================
 
 @app.route('/health')
@@ -2160,6 +2244,21 @@ def get_employee_leave_requests_api():
         logger.error(f"Employee leave API error: {e}")
         return jsonify({'success': False, 'message': str(e)})
 
+@app.route('/api/employee/leave-balance')
+@login_required
+def get_employee_leave_balance():
+    """Return dynamic leave balance for the current employee."""
+    user_id = request.args.get('user_id') or session.get('user_id')
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        balance = get_leave_balance(cursor, user_id)
+        conn.close()
+        return jsonify({'success': True, 'data': balance})
+    except Exception as e:
+        logger.error(f"Leave balance API error: {e}")
+        return jsonify({'success': False, 'message': str(e)})
+
 @app.route('/dashboard')
 @employee_required
 def dashboard():
@@ -2686,41 +2785,12 @@ def request_leave():
 
     try:
         conn = get_db_connection(); cursor = conn.cursor()
-        cursor.execute("""
-            SELECT vacation_days_total, sick_days_total,
-                   vacation_days_taken, sick_days_taken
-            FROM users WHERE user_id=%s
-        """,  (user_id,))
-        balances = cursor.fetchone()
-        if not balances:
-            conn.close()
-            return error_response('User not found for leave.')
 
-        if isinstance(balances, dict):
-            vac_total = balances.get('vacation_days_total', 20) or 20
-            if vac_total == 0: vac_total = 20
-            sick_total = balances.get('sick_days_total', 12) or 12
-            if sick_total == 0: sick_total = 12
-            vac_taken = balances.get('vacation_days_taken', 0) or 0
-            sick_taken = balances.get('sick_days_taken', 0) or 0
-        else:
-            vac_total = balances[0] or 20
-            if vac_total == 0: vac_total = 20
-            sick_total = balances[1] or 12
-            if sick_total == 0: sick_total = 12
-            vac_taken = balances[2] or 0
-            sick_taken = balances[3] or 0
-
-        if leave_type in ('Vacation','Personal Day'):
-            remaining = vac_total - vac_taken
-            if days_requested > remaining:
-                conn.close()
-                return error_response(f'Insufficient vacation balance. You have {remaining} day(s) left.')
-        elif leave_type == 'Sick Leave':
-            remaining = sick_total - sick_taken
-            if days_requested > remaining:
-                conn.close()
-                return error_response(f'Insufficient sick leave balance. You have {remaining} day(s) left.')
+        # Use dynamic leave balance
+        balance = get_leave_balance(cursor, user_id)
+        available = balance['available']
+        accrued = balance['accrued']
+        taken = balance['taken']
 
         # Overlap check: existing approved or pending requests (simple date range overlap)
         cursor.execute("""
@@ -2739,8 +2809,17 @@ def request_leave():
             INSERT INTO leave_requests (user_id, leave_type, start_date, end_date, reason)
             VALUES (%s, %s, %s, %s, %s)
         """, (user_id, leave_type, start_dt, end_dt, reason))
-        conn.commit(); conn.close()
-        return success_response(f'Leave request submitted for {days_requested} day(s).')
+        conn.commit()
+
+        # Build response with balance info
+        new_remaining = max(0, available - days_requested)
+        if days_requested > available:
+            msg = f'Leave request submitted for {days_requested} day(s). Warning: You have only {available} leave(s) available. Extra {days_requested - available} day(s) may result in salary deduction.'
+        else:
+            msg = f'Leave request submitted for {days_requested} day(s). Remaining leave balance: {new_remaining} day(s).'
+
+        conn.close()
+        return success_response(msg)
     except Exception as e:
         logger.error(f"Request leave error: {e}")
         if is_json:

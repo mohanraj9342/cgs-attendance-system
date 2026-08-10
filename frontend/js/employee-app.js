@@ -62,8 +62,8 @@ function initHolidayDatePickers() {
     }
   };
 
-  if (document.getElementById('leaveFrom')) flatpickr("#leaveFrom", { ...commonConfig, minDate: "today" });
-  if (document.getElementById('leaveTo')) flatpickr("#leaveTo", { ...commonConfig, minDate: "today" });
+  if (document.getElementById('leaveFrom')) flatpickr("#leaveFrom", { ...commonConfig, minDate: "today", onChange: function() { updateLeaveWarning(); } });
+  if (document.getElementById('leaveTo')) flatpickr("#leaveTo", { ...commonConfig, minDate: "today", onChange: function() { updateLeaveWarning(); } });
   if (document.getElementById('wfhFrom')) flatpickr("#wfhFrom", { ...commonConfig, minDate: "today" });
   if (document.getElementById('wfhTo')) flatpickr("#wfhTo", { ...commonConfig, minDate: "today" });
 }
@@ -81,6 +81,7 @@ function showSection(section, btn) {
 
   if (section === 'mark') { initCheckInMap(); loadAttendanceStatus(); }
   if (section === 'history') loadAttendanceHistory();
+  if (section === 'leave') loadLeaveBalance();
   if (section === 'requests') loadMyRequests();
   if (section === 'holidays') loadEmployeeHolidays();
 
@@ -694,6 +695,95 @@ function viewCheckoutPhoto(index) {
   viewPhotoModal(r.image_path_checkout, `Check-Out Photo`, `Date: ${r.date || ''} | Time: ${formatTime(r.check_out_time) || ''}`);
 }
 
+// ==================== LEAVE BALANCE ====================
+let cachedLeaveBalance = null;
+
+async function loadLeaveBalance() {
+  try {
+    const res = await apiCall('/api/employee/leave-balance');
+    if (res && res.success) {
+      const b = res.data.data || res.data;
+      cachedLeaveBalance = b;
+      const yearEl = document.getElementById('leaveBalanceYear');
+      const accruedEl = document.getElementById('leaveBalanceAccrued');
+      const takenEl = document.getElementById('leaveBalanceTaken');
+      const availableEl = document.getElementById('leaveBalanceAvailable');
+      if (yearEl) yearEl.textContent = b.year || new Date().getFullYear();
+      if (accruedEl) accruedEl.textContent = b.accrued;
+      if (takenEl) takenEl.textContent = b.taken;
+      if (availableEl) availableEl.textContent = b.available;
+
+      // Update the color of the balance card based on availability
+      const summaryEl = document.getElementById('leaveBalanceSummary');
+      if (summaryEl) {
+        if (b.available <= 0) {
+          summaryEl.style.background = 'linear-gradient(135deg, #ffebee, #fce4ec)';
+          summaryEl.style.borderLeftColor = '#e53935';
+        } else if (b.available <= 2) {
+          summaryEl.style.background = 'linear-gradient(135deg, #fff3e0, #fff8e1)';
+          summaryEl.style.borderLeftColor = '#fb8c00';
+        } else {
+          summaryEl.style.background = 'linear-gradient(135deg, #e8f5e9, #f1f8e9)';
+          summaryEl.style.borderLeftColor = '#43a047';
+        }
+      }
+    }
+  } catch (e) {
+    // Silently fail
+  }
+  // Also update warning if dates are already filled
+  updateLeaveWarning();
+}
+
+function updateLeaveWarning() {
+  const banner = document.getElementById('leaveWarningBanner');
+  if (!banner) return;
+
+  const fromVal = document.getElementById('leaveFrom').value;
+  const toVal = document.getElementById('leaveTo').value;
+
+  if (!fromVal || !toVal || !cachedLeaveBalance) {
+    banner.style.display = 'none';
+    return;
+  }
+
+  const startDate = new Date(fromVal);
+  const endDate = new Date(toVal);
+  if (isNaN(startDate.getTime()) || isNaN(endDate.getTime()) || endDate < startDate) {
+    banner.style.display = 'none';
+    return;
+  }
+
+  const daysRequested = Math.floor((endDate - startDate) / (1000 * 60 * 60 * 24)) + 1;
+  const available = cachedLeaveBalance.available;
+  const accrued = cachedLeaveBalance.accrued;
+  const taken = cachedLeaveBalance.taken;
+
+  banner.style.display = 'block';
+
+  if (available <= 0) {
+    // Zero balance
+    banner.style.background = '#ffebee';
+    banner.style.borderLeft = '4px solid #e53935';
+    banner.style.color = '#c62828';
+    banner.innerHTML = `⚠️ You have <strong>0 leaves</strong> available. Applying for <strong>${daysRequested} day(s)</strong> may result in <strong>salary deduction</strong>.`;
+  } else if (daysRequested > available) {
+    // Exceeds balance
+    const extra = daysRequested - available;
+    banner.style.background = '#fff3e0';
+    banner.style.borderLeft = '4px solid #fb8c00';
+    banner.style.color = '#e65100';
+    banner.innerHTML = `⚠️ You have <strong>${accrued} leaves</strong> for this year, taken <strong>${taken}</strong>. Available: <strong>${available}</strong>. You're applying for <strong>${daysRequested} day(s)</strong> — <strong>${extra} extra day(s)</strong> may result in salary deduction.`;
+  } else {
+    // Within balance
+    const remaining = available - daysRequested;
+    banner.style.background = '#e8f5e9';
+    banner.style.borderLeft = '4px solid #43a047';
+    banner.style.color = '#2e7d32';
+    banner.innerHTML = `✅ You have <strong>${accrued} leaves</strong> for this year, taken <strong>${taken}</strong>. After this request: <strong>${remaining} leave(s)</strong> remaining.`;
+  }
+}
+
 // ==================== LEAVE REQUEST ====================
 async function submitLeaveRequest() {
   const leaveType = document.getElementById('leaveType').value;
@@ -714,10 +804,15 @@ async function submitLeaveRequest() {
   });
 
   if (res && res.success) {
-    toast('Leave request submitted!', 'success');
+    const msg = (res.data && res.data.message) || 'Leave request submitted!';
+    toast(msg, 'success');
     document.getElementById('leaveFrom').value = '';
     document.getElementById('leaveTo').value = '';
     document.getElementById('leaveReason').value = '';
+    // Hide warning banner and refresh balance
+    const banner = document.getElementById('leaveWarningBanner');
+    if (banner) banner.style.display = 'none';
+    loadLeaveBalance();
   } else {
     toast((res && res.data && res.data.message) || 'Failed to submit leave request', 'error');
   }
