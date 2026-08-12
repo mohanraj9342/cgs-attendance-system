@@ -129,13 +129,29 @@ async function getLocation() {
 
     // Attempt 1: High accuracy with 15s timeout
     try {
-        return await tryGetPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+        return await tryGetPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
     } catch (err1) {
-        // Attempt 2: Lower accuracy (cell/WiFi) with 20s timeout — works on slow GPS phones
+        if (err1.code === 1) { // PERMISSION_DENIED
+            throw new Error("Location permission denied. Please allow location access in your browser settings.");
+        }
+        
+        // Attempt 2: Lower accuracy (cell/WiFi) with 30s timeout — works on slow GPS phones
         try {
-            return await tryGetPosition({ enableHighAccuracy: false, timeout: 20000, maximumAge: 120000 });
+            return await tryGetPosition({ enableHighAccuracy: false, timeout: 30000, maximumAge: 300000 }); // 5 min age
         } catch (err2) {
-            throw new Error("Unable to get your location. Please ensure GPS/Location is enabled and try again.");
+            if (err2.code === 1) {
+                throw new Error("Location permission denied. Please allow location access in your browser settings.");
+            }
+            
+            // Attempt 3: Any cached location from the last 15 minutes as a last resort
+            try {
+                return await tryGetPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 900000 });
+            } catch (err3) {
+                 let msg = "Unable to get your location. Please ensure GPS/Location is enabled and try again outside.";
+                 if (err3.code === 3) msg += " (Timeout error)";
+                 else if (err3.code === 2) msg += " (Position unavailable)";
+                 throw new Error(msg);
+            }
         }
     }
 }
