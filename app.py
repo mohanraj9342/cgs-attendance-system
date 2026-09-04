@@ -53,7 +53,7 @@ except ImportError:
 # ✅ Enhanced CORS for Render + Vercel production deployment
 frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
 CORS(app, supports_credentials=True, resources={r"/*": {
-    "origins": [frontend_url, "http://localhost:3000", "http://localhost:5000", "https://cgs-attendance-system.vercel.app"],
+    "origins": [frontend_url, "http://localhost:3000", "http://localhost:5000", "https://cgs-attendance-system.vercel.app", "https://login.cgs-green.com"],
     "allow_headers": ["Content-Type", "X-CSRFToken", "X-Requested-With", "Accept", "Authorization", "X-User-Id", "X-User-Role", "X-Username"]
 }})
 
@@ -104,7 +104,8 @@ def after_request(response):
         'http://localhost:8000',
         'http://localhost:3000',
         'http://localhost:5000',
-        'https://cgs-attendance-system.vercel.app'
+        'https://cgs-attendance-system.vercel.app',
+        'https://login.cgs-green.com'
     ]
     
     # Check if origin is allowed
