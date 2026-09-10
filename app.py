@@ -290,7 +290,7 @@ def employee_required(f):
 
         user_id = get_auth_user_id()
         role = get_auth_user_role()
-        if not user_id or role not in ('employee', 'admin'):
+        if not user_id or role not in ('employee', 'admin', 'parttime'):
             return jsonify({
                 'success': False,
                 'message': 'Unauthorized: Login required.'
@@ -754,8 +754,8 @@ def get_session():
             'username': session.get('username') or request.headers.get('X-Username'),
             'role': get_auth_user_role() or session.get('role'),
             'employee_name': session.get('employee_name'),
-            'work_from_time': work_from_time,
-            'work_to_time': work_to_time,
+            'work_from_time': work_from_time if (get_auth_user_role() or session.get('role')) != 'parttime' else None,
+            'work_to_time': work_to_time if (get_auth_user_role() or session.get('role')) != 'parttime' else None,
             'requires_photo': requires_photo
         }
     })
@@ -2378,10 +2378,32 @@ def checkin():
         today = now.date()
 
         # Check existing
-        cursor.execute("SELECT check_in_time FROM attendance WHERE user_id=%s AND date=%s",  (user_id, str(today)))
+        cursor.execute("SELECT * FROM attendance WHERE user_id=%s AND date=%s",  (user_id, str(today)))
         existing = cursor.fetchone()
-        if existing and (existing.get('check_in_time') if isinstance(existing, dict) else existing[0]):
-            return jsonify({'status': 'error', 'message': 'Already checked in today.'}), 200
+        
+        user_role = get_auth_user_role()
+        
+        # Determine session target
+        target_session = 1
+        if existing:
+            if existing.get('check_in_time') and not existing.get('check_out_time'):
+                return jsonify({'status': 'error', 'message': 'Already checked in (Session 1). Please check out first.'}), 200
+            
+            if user_role == 'parttime':
+                if existing.get('check_in_time') and existing.get('check_out_time'):
+                    if not existing.get('s2_check_in_time'):
+                        target_session = 2
+                    elif not existing.get('s2_check_out_time'):
+                        return jsonify({'status': 'error', 'message': 'Already checked in (Session 2). Please check out first.'}), 200
+                    elif not existing.get('s3_check_in_time'):
+                        target_session = 3
+                    elif not existing.get('s3_check_out_time'):
+                        return jsonify({'status': 'error', 'message': 'Already checked in (Session 3). Please check out first.'}), 200
+                    else:
+                        return jsonify({'status': 'error', 'message': 'Maximum sessions (3) reached for today.'}), 200
+            else:
+                if existing.get('check_in_time'):
+                    return jsonify({'status': 'error', 'message': 'Already checked in today.'}), 200
 
 
         # Upload photo to Cloudinary for all employee check-ins
@@ -2417,12 +2439,27 @@ def checkin():
 
         # Insert/Update DB
         if existing:
-            cursor.execute("""
-                UPDATE attendance SET 
-                check_in_time=%s, check_in_latitude=%s, check_in_longitude=%s, 
-                check_in_address=%s, image_path_checkin=%s, attendance_type=%s
-                WHERE user_id=%s AND date=%s
-            """,  (str(now), latitude, longitude, address, image_filename, attendance_type, user_id, str(today)))
+            if target_session == 1:
+                cursor.execute("""
+                    UPDATE attendance SET 
+                    check_in_time=%s, check_in_latitude=%s, check_in_longitude=%s, 
+                    check_in_address=%s, image_path_checkin=%s, attendance_type=%s
+                    WHERE user_id=%s AND date=%s
+                """,  (str(now), latitude, longitude, address, image_filename, attendance_type, user_id, str(today)))
+            elif target_session == 2:
+                cursor.execute("""
+                    UPDATE attendance SET 
+                    s2_check_in_time=%s, s2_check_in_latitude=%s, s2_check_in_longitude=%s, 
+                    s2_check_in_address=%s, s2_image_path_checkin=%s
+                    WHERE user_id=%s AND date=%s
+                """,  (str(now), latitude, longitude, address, image_filename, user_id, str(today)))
+            elif target_session == 3:
+                cursor.execute("""
+                    UPDATE attendance SET 
+                    s3_check_in_time=%s, s3_check_in_latitude=%s, s3_check_in_longitude=%s, 
+                    s3_check_in_address=%s, s3_image_path_checkin=%s
+                    WHERE user_id=%s AND date=%s
+                """,  (str(now), latitude, longitude, address, image_filename, user_id, str(today)))
         else:
             cursor.execute("""
                 INSERT INTO attendance 
@@ -2481,12 +2518,25 @@ def checkout():
                 'status': 'error',
                 'message': 'Please check-in first!'
             }), 400
+            
+        user_role = get_auth_user_role()
+        target_session = 1
         
-        if existing.get('check_out_time'):
-            return jsonify({
-                'status': 'error',
-                'message': 'Already checked out today!'
-            }), 400
+        if user_role == 'parttime':
+            if existing.get('check_in_time') and not existing.get('check_out_time'):
+                target_session = 1
+            elif existing.get('s2_check_in_time') and not existing.get('s2_check_out_time'):
+                target_session = 2
+            elif existing.get('s3_check_in_time') and not existing.get('s3_check_out_time'):
+                target_session = 3
+            else:
+                return jsonify({'status': 'error', 'message': 'No active session to check out of.'}), 400
+        else:
+            if existing.get('check_out_time'):
+                return jsonify({
+                    'status': 'error',
+                    'message': 'Already checked out today!'
+                }), 400
         
         # Get request data - handle both JSON and form data
         if request.is_json:
@@ -2545,12 +2595,28 @@ def checkout():
                 address = None
         
         # Update database
-        cursor.execute("""
-            UPDATE attendance SET 
-            check_out_time = %s, check_out_latitude = %s, check_out_longitude = %s,
-            check_out_address = %s, image_path_checkout = %s
-            WHERE user_id = %s AND date = %s
-        """,  (str(now), latitude, longitude, address, image_filename, user_id, str(today)))
+        if target_session == 1:
+            cursor.execute("""
+                UPDATE attendance SET 
+                check_out_time = %s, check_out_latitude = %s, check_out_longitude = %s,
+                check_out_address = %s, image_path_checkout = %s, duration_minutes = %s,
+                status = 'completed'
+                WHERE user_id = %s AND date = %s
+            """, (str(now), latitude, longitude, address, image_filename, None, user_id, str(today)))
+        elif target_session == 2:
+            cursor.execute("""
+                UPDATE attendance SET 
+                s2_check_out_time = %s, s2_check_out_latitude = %s, s2_check_out_longitude = %s,
+                s2_check_out_address = %s, s2_image_path_checkout = %s
+                WHERE user_id = %s AND date = %s
+            """, (str(now), latitude, longitude, address, image_filename, user_id, str(today)))
+        elif target_session == 3:
+            cursor.execute("""
+                UPDATE attendance SET 
+                s3_check_out_time = %s, s3_check_out_latitude = %s, s3_check_out_longitude = %s,
+                s3_check_out_address = %s, s3_image_path_checkout = %s
+                WHERE user_id = %s AND date = %s
+            """, (str(now), latitude, longitude, address, image_filename, user_id, str(today)))
         
         conn.commit()
         

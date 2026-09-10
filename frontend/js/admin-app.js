@@ -511,11 +511,26 @@ async function openEmployeeProfile(userId, employeeName) {
       attBody.innerHTML = '<tr><td colspan="7" class="table-empty">No records</td></tr>';
     } else {
       attBody.innerHTML = fullGrid.map(r => {
-        let checkinPhotoHtml = r.image_path_checkin ? `<span style="cursor:pointer; font-size:1.1rem; margin-right:4px;" title="View Check-In Photo" onclick="viewPhotoModal('${r.image_path_checkin}', 'Check-In Photo — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.check_in_time) || ''}')">📥📷</span>` : '';
-        let checkoutPhotoHtml = r.image_path_checkout ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo" onclick="viewPhotoModal('${r.image_path_checkout}', 'Check-Out Photo — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.check_out_time) || ''}')">📤📷</span>` : '';
+        let checkinPhotoHtml = r.image_path_checkin ? `<span style="cursor:pointer; font-size:1.1rem; margin-right:4px;" title="View Check-In Photo (S1)" onclick="viewPhotoModal('${r.image_path_checkin}', 'Check-In Photo (S1) — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.check_in_time) || ''}')">📥📷</span>` : '';
+        if (r.s2_image_path_checkin) checkinPhotoHtml += `<span style="cursor:pointer; font-size:1.1rem; margin-right:4px;" title="View Check-In Photo (S2)" onclick="viewPhotoModal('${r.s2_image_path_checkin}', 'Check-In Photo (S2) — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.s2_check_in_time) || ''}')">📥📷2</span>`;
+        if (r.s3_image_path_checkin) checkinPhotoHtml += `<span style="cursor:pointer; font-size:1.1rem; margin-right:4px;" title="View Check-In Photo (S3)" onclick="viewPhotoModal('${r.s3_image_path_checkin}', 'Check-In Photo (S3) — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.s3_check_in_time) || ''}')">📥📷3</span>`;
         
-        let checkinTimeDisplay = r.check_in_time ? formatTime(r.check_in_time) : (r.statusType === 'present' ? '<span class="badge badge-success">Checked In</span>' : '--');
-        let checkoutTimeDisplay = r.check_out_time ? formatTime(r.check_out_time) : '--';
+        let checkoutPhotoHtml = r.image_path_checkout ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo (S1)" onclick="viewPhotoModal('${r.image_path_checkout}', 'Check-Out Photo (S1) — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.check_out_time) || ''}')">📤📷</span>` : '';
+        if (r.s2_image_path_checkout) checkoutPhotoHtml += `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo (S2)" onclick="viewPhotoModal('${r.s2_image_path_checkout}', 'Check-Out Photo (S2) — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.s2_check_out_time) || ''}')">📤📷2</span>`;
+        if (r.s3_image_path_checkout) checkoutPhotoHtml += `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo (S3)" onclick="viewPhotoModal('${r.s3_image_path_checkout}', 'Check-Out Photo (S3) — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.s3_check_out_time) || ''}')">📤📷3</span>`;
+        
+        let checkinTimeDisplay = '';
+        if (r.check_in_time) checkinTimeDisplay += formatTime(r.check_in_time);
+        if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s2_check_in_time);
+        if (r.s3_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s3_check_in_time);
+        if (!checkinTimeDisplay && r.statusType === 'present') checkinTimeDisplay = '<span class="badge badge-success">Checked In</span>';
+        if (!checkinTimeDisplay) checkinTimeDisplay = '--';
+        
+        let checkoutTimeDisplay = '';
+        if (r.check_out_time) checkoutTimeDisplay += formatTime(r.check_out_time);
+        if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s2_check_out_time);
+        if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s3_check_out_time);
+        if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
         let durationDisplay = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
         let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
         if (checkinLocMultiline === '--' && r.check_in_latitude && r.check_in_longitude) {
@@ -726,24 +741,38 @@ async function loadAttendanceData() {
             outAddressMultiline = `<span class="geo-address-cell" data-lat="${r.check_out_latitude}" data-lon="${r.check_out_longitude}" data-multiline="true">--</span>`;
           }
 
+          let checkinTimeDisplay = '';
+          if (r.check_in_time) checkinTimeDisplay += formatTime(r.check_in_time);
+          if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s2_check_in_time);
+          if (r.s3_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s3_check_in_time);
+          if (!checkinTimeDisplay) checkinTimeDisplay = '--';
+          
+          let checkoutTimeDisplay = '';
+          if (r.check_out_time) checkoutTimeDisplay += formatTime(r.check_out_time);
+          if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s2_check_out_time);
+          if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s3_check_out_time);
+          if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
+
           return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
-          <td>${formatTime(r.check_in_time) || '--'}</td>
-          <td>${formatTime(r.check_out_time) || '--'}</td>
+          <td>${checkinTimeDisplay}</td>
+          <td>${checkoutTimeDisplay}</td>
           <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
           <td style="font-size:0.75rem; line-height:1.4;">${checkinLocMultiline}</td>
           <td style="font-size:0.75rem; line-height:1.4;">${outAddressMultiline}</td>
           <td style="position:relative;" class="action-cell">
             <div style="display:inline-flex; align-items:center; gap:4px;">
               <button class="btn btn-sm btn-outline" onclick="toggleAttendanceMenu(${index})" style="padding:2px 8px; font-weight:bold;">⋮</button>
-              ${r.image_path_checkin ? '<span style="cursor:pointer; font-size:1.1rem;" title="View Check-In Photo" onclick="viewCheckinPhoto(' + index + ')">📥📷</span>' : ''}
-              ${r.image_path_checkout ? '<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo" onclick="viewCheckoutPhoto(' + index + ')">📤📷</span>' : ''}
+              ${r.image_path_checkin ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-In Photo (S1)" onclick="viewPhotoModal('${r.image_path_checkin}', 'Check-In Photo (S1)', 'Date: ${r.date}')">📥📷</span>` : ''}
+              ${r.s2_image_path_checkin ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-In Photo (S2)" onclick="viewPhotoModal('${r.s2_image_path_checkin}', 'Check-In Photo (S2)', 'Date: ${r.date}')">📥📷2</span>` : ''}
+              ${r.s3_image_path_checkin ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-In Photo (S3)" onclick="viewPhotoModal('${r.s3_image_path_checkin}', 'Check-In Photo (S3)', 'Date: ${r.date}')">📥📷3</span>` : ''}
+              ${r.image_path_checkout ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo (S1)" onclick="viewPhotoModal('${r.image_path_checkout}', 'Check-Out Photo (S1)', 'Date: ${r.date}')">📤📷</span>` : ''}
+              ${r.s2_image_path_checkout ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo (S2)" onclick="viewPhotoModal('${r.s2_image_path_checkout}', 'Check-Out Photo (S2)', 'Date: ${r.date}')">📤📷2</span>` : ''}
+              ${r.s3_image_path_checkout ? `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo (S3)" onclick="viewPhotoModal('${r.s3_image_path_checkout}', 'Check-Out Photo (S3)', 'Date: ${r.date}')">📤📷3</span>` : ''}
             </div>
             <div id="attMenu_${index}" style="display:none; position:absolute; right:10px; top:100%; background:white; border:1px solid #ddd; box-shadow:0 4px 6px rgba(0,0,0,0.1); border-radius:4px; z-index:1000; padding:5px; min-width:160px; text-align:left;">
               <a href="#" onclick="showEmployeeOnMap(${index}); return false;" style="display:block; padding:8px 10px; color:#333; text-decoration:none; font-size:0.85rem; border-radius:3px;">📍 Show on Map</a>
-              ${r.image_path_checkin ? '<a href="#" onclick="viewCheckinPhoto(' + index + '); return false;" style="display:block; padding:8px 10px; color:#333; text-decoration:none; font-size:0.85rem; border-radius:3px;">📥 View Check-In Photo</a>' : ''}
-              ${r.image_path_checkout ? '<a href="#" onclick="viewCheckoutPhoto(' + index + '); return false;" style="display:block; padding:8px 10px; color:#333; text-decoration:none; font-size:0.85rem; border-radius:3px;">📤 View Check-Out Photo</a>' : ''}
             </div>
           </td>
         </tr>`;

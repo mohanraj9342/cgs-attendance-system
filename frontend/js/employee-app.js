@@ -234,18 +234,52 @@ async function loadAttendanceStatus() {
       const records = res.data || [];
       const todayRecord = records.find(r => r.date === today);
 
-      if (todayRecord && todayRecord.check_out_time) {
-        statusDiv.innerHTML = '<p style="color:#00b894;font-weight:600">You have completed attendance for today.</p>';
-        document.getElementById('btnCheckIn').style.display = 'none';
-        document.getElementById('btnCheckOut').style.display = 'none';
-        hideCameraUI();
-        hideCheckoutCameraUI();
-      } else if (todayRecord && todayRecord.check_in_time) {
-        statusDiv.innerHTML = '<p style="color:#0984e3;font-weight:600">Checked in at ' + formatTime(todayRecord.check_in_time) + '. Ready to check out.</p>';
-        document.getElementById('btnCheckIn').style.display = 'none';
-        document.getElementById('btnCheckOut').style.display = '';
-        hideCameraUI();
-        showCheckoutCameraUI();
+      if (todayRecord || user.role === 'parttime') {
+        let isCheckedIn = false;
+        let isCompleted = false;
+        let nextSessionText = '';
+
+        if (user.role === 'parttime' && todayRecord) {
+          if (todayRecord.check_in_time && !todayRecord.check_out_time) {
+            isCheckedIn = true; nextSessionText = 'Session 1';
+          } else if (todayRecord.check_in_time && todayRecord.check_out_time && !todayRecord.s2_check_in_time) {
+            isCheckedIn = false; nextSessionText = 'Session 2';
+          } else if (todayRecord.s2_check_in_time && !todayRecord.s2_check_out_time) {
+            isCheckedIn = true; nextSessionText = 'Session 2';
+          } else if (todayRecord.s2_check_in_time && todayRecord.s2_check_out_time && !todayRecord.s3_check_in_time) {
+            isCheckedIn = false; nextSessionText = 'Session 3';
+          } else if (todayRecord.s3_check_in_time && !todayRecord.s3_check_out_time) {
+            isCheckedIn = true; nextSessionText = 'Session 3';
+          } else if (todayRecord.s3_check_in_time && todayRecord.s3_check_out_time) {
+            isCompleted = true;
+          }
+        } else if (todayRecord) {
+          if (todayRecord.check_out_time) isCompleted = true;
+          else if (todayRecord.check_in_time) isCheckedIn = true;
+        }
+
+        if (isCompleted) {
+          statusDiv.innerHTML = '<p style="color:#00b894;font-weight:600">You have completed attendance for today.</p>';
+          document.getElementById('btnCheckIn').style.display = 'none';
+          document.getElementById('btnCheckOut').style.display = 'none';
+          hideCameraUI(); hideCheckoutCameraUI();
+        } else if (isCheckedIn) {
+          statusDiv.innerHTML = '<p style="color:#0984e3;font-weight:600">Checked in. Ready to check out.' + (nextSessionText ? ` (${nextSessionText})` : '') + '</p>';
+          document.getElementById('btnCheckIn').style.display = 'none';
+          document.getElementById('btnCheckOut').style.display = '';
+          document.getElementById('btnCheckOut').textContent = nextSessionText ? `Check Out (${nextSessionText})` : 'Check Out';
+          hideCameraUI(); showCheckoutCameraUI();
+        } else {
+          if (todayLeave && !nextSessionText) {
+            statusDiv.innerHTML = `<p style="color:#2980b9; font-weight:600;">🏖️ You are currently on approved leave today (${todayLeave.leave_type || 'Leave'}).</p>`;
+          } else {
+            statusDiv.innerHTML = '<p class="text-muted">Ready to check in.' + (nextSessionText ? ` (${nextSessionText})` : '') + '</p>';
+          }
+          document.getElementById('btnCheckIn').style.display = '';
+          document.getElementById('btnCheckIn').textContent = nextSessionText ? `Check In (${nextSessionText})` : 'Check In';
+          document.getElementById('btnCheckOut').style.display = 'none';
+          showCameraUI(); hideCheckoutCameraUI();
+        }
       } else {
         if (todayLeave) {
           statusDiv.innerHTML = `<p style="color:#2980b9; font-weight:600;">🏖️ You are currently on approved leave today (${todayLeave.leave_type || 'Leave'}).</p>`;
@@ -253,11 +287,9 @@ async function loadAttendanceStatus() {
           statusDiv.innerHTML = '<p class="text-muted">You have not checked in today. Click the button below to check in with your current location.</p>';
         }
         document.getElementById('btnCheckIn').style.display = '';
+        document.getElementById('btnCheckIn').textContent = 'Check In';
         document.getElementById('btnCheckOut').style.display = 'none';
-        
-        // Show camera UI for photo capture before check-in
-        showCameraUI();
-        hideCheckoutCameraUI();
+        showCameraUI(); hideCheckoutCameraUI();
       }
     }
   } catch (err) {
@@ -595,12 +627,28 @@ async function loadAttendanceHistory() {
       tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No attendance records</td></tr>';
     } else {
       tbody.innerHTML = fullGrid.map(r => {
-        let checkinPhotoHtml = r.image_path_checkin ? `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-right:4px;" onclick="viewPhotoModal('${r.image_path_checkin}', 'Check-In Photo', 'Date: ${r.date}')" title="View Check-In Photo">📥📷</button>` : '';
-        let checkoutPhotoHtml = r.image_path_checkout ? `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem;" onclick="viewPhotoModal('${r.image_path_checkout}', 'Check-Out Photo', 'Date: ${r.date}')" title="View Check-Out Photo">📤📷</button>` : '';
+        let checkinPhotoHtml = r.image_path_checkin ? `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-right:4px;" onclick="viewPhotoModal('${r.image_path_checkin}', 'Check-In Photo (S1)', 'Date: ${r.date}')" title="View Check-In Photo (S1)">📥📷</button>` : '';
+        if (r.s2_image_path_checkin) checkinPhotoHtml += `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-right:4px;" onclick="viewPhotoModal('${r.s2_image_path_checkin}', 'Check-In Photo (S2)', 'Date: ${r.date}')" title="View Check-In Photo (S2)">📥📷2</button>`;
+        if (r.s3_image_path_checkin) checkinPhotoHtml += `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-right:4px;" onclick="viewPhotoModal('${r.s3_image_path_checkin}', 'Check-In Photo (S3)', 'Date: ${r.date}')" title="View Check-In Photo (S3)">📥📷3</button>`;
+        
+        let checkoutPhotoHtml = r.image_path_checkout ? `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-right:4px;" onclick="viewPhotoModal('${r.image_path_checkout}', 'Check-Out Photo (S1)', 'Date: ${r.date}')" title="View Check-Out Photo (S1)">📤📷</button>` : '';
+        if (r.s2_image_path_checkout) checkoutPhotoHtml += `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-right:4px;" onclick="viewPhotoModal('${r.s2_image_path_checkout}', 'Check-Out Photo (S2)', 'Date: ${r.date}')" title="View Check-Out Photo (S2)">📤📷2</button>`;
+        if (r.s3_image_path_checkout) checkoutPhotoHtml += `<button class="btn btn-sm btn-outline" style="padding:4px 8px; font-size:0.8rem; margin-right:4px;" onclick="viewPhotoModal('${r.s3_image_path_checkout}', 'Check-Out Photo (S3)', 'Date: ${r.date}')" title="View Check-Out Photo (S3)">📤📷3</button>`;
+        
         let photoIcons = (checkinPhotoHtml || checkoutPhotoHtml) ? `${checkinPhotoHtml}${checkoutPhotoHtml}` : '--';
 
-        let checkinTimeDisplay = r.check_in_time ? formatTime(r.check_in_time) : (r.statusType === 'present' ? '<span class="badge badge-success">Checked In</span>' : '--');
-        let checkoutTimeDisplay = r.check_out_time ? formatTime(r.check_out_time) : '--';
+        let checkinTimeDisplay = '';
+        if (r.check_in_time) checkinTimeDisplay += formatTime(r.check_in_time);
+        if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s2_check_in_time);
+        if (r.s3_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s3_check_in_time);
+        if (!checkinTimeDisplay && r.statusType === 'present') checkinTimeDisplay = '<span class="badge badge-success">Checked In</span>';
+        if (!checkinTimeDisplay) checkinTimeDisplay = '--';
+        
+        let checkoutTimeDisplay = '';
+        if (r.check_out_time) checkoutTimeDisplay += formatTime(r.check_out_time);
+        if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s2_check_out_time);
+        if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s3_check_out_time);
+        if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
         let durationDisplay = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
         let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
         if (checkinLocMultiline === '--' && r.check_in_latitude && r.check_in_longitude) {
