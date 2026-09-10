@@ -39,7 +39,7 @@ function requireEmployee() {
   if (!user.userId) {
     window.location.href = "/";
   }
-  if (user.role !== "employee" && user.role !== "admin") {
+  if (user.role !== "employee" && user.role !== "admin" && user.role !== "parttime") {
     window.location.href = "/";
   }
 }

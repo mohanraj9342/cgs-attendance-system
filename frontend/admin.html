@@ -393,7 +393,7 @@
             <input type="text" class="form-input" id="newEmpPhone" placeholder="Phone number">
           </div>
         </div>
-        <div class="form-row">
+        <div class="form-row" id="timeInputsContainer">
           <div class="form-group">
             <label class="form-label">Work From Time *</label>
             <input type="time" class="form-input" id="newEmpWorkFrom" value="09:00">
@@ -405,9 +405,10 @@
         </div>
         <div class="form-group">
           <label class="form-label">Role</label>
-          <select class="form-select" id="newEmpRole">
+          <select class="form-select" id="newEmpRole" onchange="document.getElementById('timeInputsContainer').style.display = (this.value === 'parttime') ? 'none' : 'flex';">
             <option value="employee">Employee</option>
             <option value="admin">Admin</option>
+            <option value="parttime">Part-time</option>
           </select>
         </div>
       </div>
