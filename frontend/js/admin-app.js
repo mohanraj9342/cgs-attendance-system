@@ -519,17 +519,18 @@ async function openEmployeeProfile(userId, employeeName) {
         if (r.s2_image_path_checkout) checkoutPhotoHtml += `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo (S2)" onclick="viewPhotoModal('${r.s2_image_path_checkout}', 'Check-Out Photo (S2) — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.s2_check_out_time) || ''}')">📤📷2</span>`;
         if (r.s3_image_path_checkout) checkoutPhotoHtml += `<span style="cursor:pointer; font-size:1.1rem;" title="View Check-Out Photo (S3)" onclick="viewPhotoModal('${r.s3_image_path_checkout}', 'Check-Out Photo (S3) — ${employeeName}', 'Date: ${r.date} | Time: ${formatTime(r.s3_check_out_time) || ''}')">📤📷3</span>`;
         
+        const isParttime = currentProfileData && currentProfileData.role === 'parttime';
         let checkinTimeDisplay = '';
-        if (r.check_in_time) checkinTimeDisplay += formatTime(r.check_in_time);
-        if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s2_check_in_time);
-        if (r.s3_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s3_check_in_time);
+        if (r.check_in_time) checkinTimeDisplay += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatTime(r.check_in_time);
+        if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatTime(r.s2_check_in_time);
+        if (r.s3_check_in_time) checkinTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatTime(r.s3_check_in_time);
         if (!checkinTimeDisplay && r.statusType === 'present') checkinTimeDisplay = '<span class="badge badge-success">Checked In</span>';
         if (!checkinTimeDisplay) checkinTimeDisplay = '--';
         
         let checkoutTimeDisplay = '';
-        if (r.check_out_time) checkoutTimeDisplay += formatTime(r.check_out_time);
-        if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s2_check_out_time);
-        if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s3_check_out_time);
+        if (r.check_out_time) checkoutTimeDisplay += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatTime(r.check_out_time);
+        if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatTime(r.s2_check_out_time);
+        if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatTime(r.s3_check_out_time);
         if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
         let durationDisplay = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
         let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
@@ -741,16 +742,17 @@ async function loadAttendanceData() {
             outAddressMultiline = `<span class="geo-address-cell" data-lat="${r.check_out_latitude}" data-lon="${r.check_out_longitude}" data-multiline="true">--</span>`;
           }
 
+          const isParttime = r.role === 'parttime';
           let checkinTimeDisplay = '';
-          if (r.check_in_time) checkinTimeDisplay += formatTime(r.check_in_time);
-          if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s2_check_in_time);
-          if (r.s3_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s3_check_in_time);
+          if (r.check_in_time) checkinTimeDisplay += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatTime(r.check_in_time);
+          if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatTime(r.s2_check_in_time);
+          if (r.s3_check_in_time) checkinTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatTime(r.s3_check_in_time);
           if (!checkinTimeDisplay) checkinTimeDisplay = '--';
           
           let checkoutTimeDisplay = '';
-          if (r.check_out_time) checkoutTimeDisplay += formatTime(r.check_out_time);
-          if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s2_check_out_time);
-          if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s3_check_out_time);
+          if (r.check_out_time) checkoutTimeDisplay += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatTime(r.check_out_time);
+          if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatTime(r.s2_check_out_time);
+          if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatTime(r.s3_check_out_time);
           if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
 
           return `<tr>
