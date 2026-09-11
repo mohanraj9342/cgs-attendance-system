@@ -768,7 +768,7 @@ def admin_dashboard():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) as total FROM users WHERE role = 'employee'")
+        cursor.execute("SELECT COUNT(*) as total FROM users WHERE role IN ('employee', 'parttime')")
         total_employees = cursor.fetchone()['total']
         today = date.today()
         cursor.execute("SELECT COUNT(*) as today_attendance FROM attendance WHERE date = %s",  (today,))
@@ -781,7 +781,7 @@ def admin_dashboard():
             SELECT a.*, u.employee_name as employee_name 
             FROM attendance a 
             JOIN users u ON a.user_id = u.user_id 
-            WHERE u.role = 'employee'
+            WHERE u.role IN ('employee', 'parttime')
             ORDER BY a.date DESC, a.check_in_time DESC 
             LIMIT 5
         """)
@@ -817,7 +817,7 @@ def get_employees():
             cursor.execute("""
                 SELECT user_id, username, employee_name, employee_name as name, email, role, phone, department, work_mode, work_from_time, work_to_time, created_at
                 FROM users 
-                WHERE role = 'employee' 
+                WHERE role IN ('employee', 'parttime') 
                 ORDER BY user_id ASC
             """)
             employees = cursor.fetchall()
@@ -828,7 +828,7 @@ def get_employees():
             cursor.execute("""
                 SELECT user_id, username, employee_name, employee_name as name, email, role, phone, department, work_mode, created_at
                 FROM users 
-                WHERE role = 'employee' 
+                WHERE role IN ('employee', 'parttime') 
                 ORDER BY user_id ASC
             """)
             employees = cursor.fetchall()
@@ -943,7 +943,7 @@ def delete_employee(user_id):
         cursor = conn.cursor()
         
         # Get employee name before deletion
-        cursor.execute("SELECT employee_name FROM users WHERE user_id = %s AND role = 'employee'", (user_id,))
+        cursor.execute("SELECT employee_name FROM users WHERE user_id = %s AND role IN ('employee', 'parttime')", (user_id,))
         employee = cursor.fetchone()
         
         if not employee:
@@ -954,7 +954,7 @@ def delete_employee(user_id):
         cursor.execute("DELETE FROM attendance WHERE user_id = %s", (user_id,))
         
         # Delete employee
-        cursor.execute("DELETE FROM users WHERE user_id = %s AND role = 'employee'", (user_id,))
+        cursor.execute("DELETE FROM users WHERE user_id = %s AND role IN ('employee', 'parttime')", (user_id,))
         
         conn.commit()
         conn.close()
@@ -974,7 +974,7 @@ def get_employee_details(user_id):
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        cursor.execute("SELECT * FROM users WHERE user_id = %s AND role = 'employee'", (user_id,))
+        cursor.execute("SELECT * FROM users WHERE user_id = %s AND role IN ('employee', 'parttime')", (user_id,))
         employee = cursor.fetchone()
         conn.close()
         
@@ -1040,7 +1040,7 @@ def update_employee(user_id):
                 SET employee_name = %s, password = %s, department = %s, email = %s, phone = %s, work_mode = %s,
                     remote_address = %s, remote_lat = %s, remote_lon = %s,
                     work_from_time = COALESCE(%s, work_from_time), work_to_time = COALESCE(%s, work_to_time)
-                WHERE user_id = %s AND role = 'employee'
+                WHERE user_id = %s AND role IN ('employee', 'parttime')
             """, (name, hashed_password, department, email, phone, work_mode, remote_address, remote_lat, remote_lon, work_from_time, work_to_time, user_id))
         else:
             cursor.execute("""
@@ -1048,7 +1048,7 @@ def update_employee(user_id):
                 SET employee_name = %s, department = %s, email = %s, phone = %s, work_mode = %s,
                     remote_address = %s, remote_lat = %s, remote_lon = %s,
                     work_from_time = COALESCE(%s, work_from_time), work_to_time = COALESCE(%s, work_to_time)
-                WHERE user_id = %s AND role = 'employee'
+                WHERE user_id = %s AND role IN ('employee', 'parttime')
             """, (name, department, email, phone, work_mode, remote_address, remote_lat, remote_lon, work_from_time, work_to_time, user_id))
         
         conn.commit()
@@ -1146,7 +1146,7 @@ def get_attendance():
         cursor = conn.cursor()
         
         # Get all employees for dropdown
-        cursor.execute("SELECT user_id, employee_name FROM users WHERE role = 'employee' ORDER BY employee_name")
+        cursor.execute("SELECT user_id, employee_name FROM users WHERE role IN ('employee', 'parttime') ORDER BY employee_name")
         emp_records = cursor.fetchall()
         if emp_records and not isinstance(emp_records[0], dict):
             emp_cols = [desc[0] for desc in cursor.description]
@@ -1164,7 +1164,7 @@ def get_attendance():
             SELECT a.*, u.employee_name as employee_name, u.username as username 
             FROM attendance a 
             JOIN users u ON a.user_id = u.user_id 
-            WHERE u.role = 'employee'
+            WHERE u.role IN ('employee', 'parttime')
         """
         params = []
         
@@ -1256,7 +1256,7 @@ def get_employee_report(user_id):
         cursor = conn.cursor()
         
         # Get employee details
-        cursor.execute("SELECT * FROM users WHERE user_id = %s AND role = 'employee'", (user_id,))
+        cursor.execute("SELECT * FROM users WHERE user_id = %s AND role IN ('employee', 'parttime')", (user_id,))
         employee = cursor.fetchone()
         
         if not employee:
@@ -1420,7 +1420,7 @@ def get_monthly_report():
         # Fetch all employees (include created_at for join date)
         cursor.execute("""
             SELECT user_id, employee_name, username, department, created_at
-            FROM users WHERE role = 'employee' ORDER BY user_id ASC
+            FROM users WHERE role IN ('employee', 'parttime') ORDER BY user_id ASC
         """)
         employees = cursor.fetchall()
 
@@ -3193,7 +3193,7 @@ def employee_attendance_data(user_id):
         if end_date < start_date:
             return jsonify({'error':'Invalid range'}), 400
         conn = get_db_connection(); cursor = conn.cursor()
-        cursor.execute("SELECT user_id FROM users WHERE user_id = %s AND role = 'employee'",  (user_id,))
+        cursor.execute("SELECT user_id FROM users WHERE user_id = %s AND role IN ('employee', 'parttime')",  (user_id,))
         if not cursor.fetchone():
             conn.close(); return jsonify({'error':'User not found'}), 404
         # Attendance rows (include type)
@@ -3665,7 +3665,7 @@ def init_db_leave_balances():
         cursor.execute("""
             UPDATE users 
             SET vacation_days_total = 20, sick_days_total = 12 
-            WHERE role = 'employee' AND (vacation_days_total = 0 OR vacation_days_total IS NULL)
+            WHERE role IN ('employee', 'parttime') AND (vacation_days_total = 0 OR vacation_days_total IS NULL)
         """)
         updated_count = cursor.rowcount
         if updated_count > 0:
