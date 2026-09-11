@@ -637,17 +637,18 @@ async function loadAttendanceHistory() {
         
         let photoIcons = (checkinPhotoHtml || checkoutPhotoHtml) ? `${checkinPhotoHtml}${checkoutPhotoHtml}` : '--';
 
+        const isParttime = user.role === 'parttime';
         let checkinTimeDisplay = '';
-        if (r.check_in_time) checkinTimeDisplay += formatTime(r.check_in_time);
-        if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s2_check_in_time);
-        if (r.s3_check_in_time) checkinTimeDisplay += '<br>' + formatTime(r.s3_check_in_time);
+        if (r.check_in_time) checkinTimeDisplay += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatTime(r.check_in_time);
+        if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatTime(r.s2_check_in_time);
+        if (r.s3_check_in_time) checkinTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatTime(r.s3_check_in_time);
         if (!checkinTimeDisplay && r.statusType === 'present') checkinTimeDisplay = '<span class="badge badge-success">Checked In</span>';
         if (!checkinTimeDisplay) checkinTimeDisplay = '--';
         
         let checkoutTimeDisplay = '';
-        if (r.check_out_time) checkoutTimeDisplay += formatTime(r.check_out_time);
-        if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s2_check_out_time);
-        if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + formatTime(r.s3_check_out_time);
+        if (r.check_out_time) checkoutTimeDisplay += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatTime(r.check_out_time);
+        if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatTime(r.s2_check_out_time);
+        if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatTime(r.s3_check_out_time);
         if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
         let durationDisplay = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
         let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
