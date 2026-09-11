@@ -655,8 +655,11 @@ def login():
         cursor = conn.cursor()
         
         # Check credentials AND role match (case-insensitive & whitespace-trimmed)
-        cursor.execute("SELECT * FROM users WHERE LOWER(TRIM(username)) = LOWER(TRIM(%s)) AND LOWER(TRIM(role)) = LOWER(TRIM(%s))",  
-                      (username, requested_role))
+        if requested_role == 'employee':
+            cursor.execute("SELECT * FROM users WHERE LOWER(TRIM(username)) = LOWER(TRIM(%s)) AND LOWER(TRIM(role)) IN ('employee', 'parttime')", (username,))
+        else:
+            cursor.execute("SELECT * FROM users WHERE LOWER(TRIM(username)) = LOWER(TRIM(%s)) AND LOWER(TRIM(role)) = LOWER(TRIM(%s))",  
+                          (username, requested_role))
         user = cursor.fetchone()
         
         # Verify password (STRICT: Only hashed passwords allowed)
