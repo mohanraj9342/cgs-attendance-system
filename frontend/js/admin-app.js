@@ -532,7 +532,13 @@ async function openEmployeeProfile(userId, employeeName) {
         if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatTime(r.s2_check_out_time);
         if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatTime(r.s3_check_out_time);
         if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
-        let durationDisplay = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
+        
+        let durHtml = '';
+        if (r.check_in_time && r.check_out_time) durHtml += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1:<br></span>' : '') + formatDuration(calculateDuration(r.check_in_time, r.check_out_time));
+        if (r.s2_check_in_time && r.s2_check_out_time) durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2:<br></span>' : '') + formatDuration(calculateDuration(r.s2_check_in_time, r.s2_check_out_time));
+        if (r.s3_check_in_time && r.s3_check_out_time) durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3:<br></span>' : '') + formatDuration(calculateDuration(r.s3_check_in_time, r.s3_check_out_time));
+        let durationDisplay = durHtml || (r.duration_minutes ? formatDuration(r.duration_minutes) : '--');
+
         let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
         if (checkinLocMultiline === '--' && r.check_in_latitude && r.check_in_longitude) {
           checkinLocMultiline = `<span class="geo-address-cell" data-lat="${r.check_in_latitude}" data-lon="${r.check_in_longitude}" data-multiline="true">--</span>`;
@@ -755,12 +761,18 @@ async function loadAttendanceData() {
           if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatTime(r.s3_check_out_time);
           if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
 
+          let durHtml = '';
+          if (r.check_in_time && r.check_out_time) durHtml += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1:<br></span>' : '') + formatDuration(calculateDuration(r.check_in_time, r.check_out_time));
+          if (r.s2_check_in_time && r.s2_check_out_time) durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2:<br></span>' : '') + formatDuration(calculateDuration(r.s2_check_in_time, r.s2_check_out_time));
+          if (r.s3_check_in_time && r.s3_check_out_time) durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3:<br></span>' : '') + formatDuration(calculateDuration(r.s3_check_in_time, r.s3_check_out_time));
+          let durationDisplay = durHtml || ((r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--');
+
           return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
           <td>${checkinTimeDisplay}</td>
           <td>${checkoutTimeDisplay}</td>
-          <td>${(r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--'}</td>
+          <td>${durationDisplay}</td>
           <td style="font-size:0.75rem; line-height:1.4;">${checkinLocMultiline}</td>
           <td style="font-size:0.75rem; line-height:1.4;">${outAddressMultiline}</td>
           <td style="position:relative;" class="action-cell">
