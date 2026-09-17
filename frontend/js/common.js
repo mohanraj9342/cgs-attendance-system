@@ -444,6 +444,14 @@ function buildFullAttendanceGrid(attList = [], holidaysList = [], leaveList = []
         check_out_address: r.check_out_address,
         image_path_checkin: r.image_path_checkin,
         image_path_checkout: r.image_path_checkout,
+        s2_check_in_time: r.s2_check_in_time,
+        s2_check_out_time: r.s2_check_out_time,
+        s2_image_path_checkin: r.s2_image_path_checkin,
+        s2_image_path_checkout: r.s2_image_path_checkout,
+        s3_check_in_time: r.s3_check_in_time,
+        s3_check_out_time: r.s3_check_out_time,
+        s3_image_path_checkin: r.s3_image_path_checkin,
+        s3_image_path_checkout: r.s3_image_path_checkout,
         status: r.check_out_time ? 'Completed' : 'Checked In',
         statusType: 'present'
       });
