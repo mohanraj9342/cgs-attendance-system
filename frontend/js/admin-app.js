@@ -151,14 +151,26 @@ async function loadOverview() {
       const recent = records.slice(0, 5);
       const tbody = document.getElementById('recentAttendanceBody');
       if (recent.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="table-empty">No records yet</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="table-empty">No records yet</td></tr>';
       } else {
-        tbody.innerHTML = recent.map(r => `<tr>
+        tbody.innerHTML = recent.map(r => {
+          let tMins = 0;
+          let s1 = calculateDuration(r.check_in_time, r.check_out_time);
+          if (s1 > 0) tMins += s1;
+          let s2 = calculateDuration(r.s2_check_in_time, r.s2_check_out_time);
+          if (s2 > 0) tMins += s2;
+          let s3 = calculateDuration(r.s3_check_in_time, r.s3_check_out_time);
+          if (s3 > 0) tMins += s3;
+          let durStr = tMins > 0 ? formatDuration(tMins) : '--';
+          
+          return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
           <td>${formatTime(r.check_in_time) || '--'}</td>
+          <td><strong style="color:#333;">${durStr}</strong></td>
           <td><span class="badge badge-${r.check_out_time ? 'success' : 'pending'}">${r.check_out_time ? 'Complete' : 'In Progress'}</span></td>
-        </tr>`).join('');
+        </tr>`;
+        }).join('');
       }
     }
 
@@ -534,10 +546,36 @@ async function openEmployeeProfile(userId, employeeName) {
         if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
         
         let durHtml = '';
-        if (r.check_in_time && r.check_out_time) durHtml += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1:<br></span>' : '') + formatDuration(calculateDuration(r.check_in_time, r.check_out_time));
-        if (r.s2_check_in_time && r.s2_check_out_time) durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2:<br></span>' : '') + formatDuration(calculateDuration(r.s2_check_in_time, r.s2_check_out_time));
-        if (r.s3_check_in_time && r.s3_check_out_time) durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3:<br></span>' : '') + formatDuration(calculateDuration(r.s3_check_in_time, r.s3_check_out_time));
-        let durationDisplay = durHtml || (r.duration_minutes ? formatDuration(r.duration_minutes) : '--');
+        let totalMins = 0;
+        
+        let s1Mins = calculateDuration(r.check_in_time, r.check_out_time);
+        if (s1Mins > 0) {
+            durHtml += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatDuration(s1Mins);
+            totalMins += s1Mins;
+        }
+        
+        let s2Mins = calculateDuration(r.s2_check_in_time, r.s2_check_out_time);
+        if (s2Mins > 0) {
+            durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatDuration(s2Mins);
+            totalMins += s2Mins;
+        }
+        
+        let s3Mins = calculateDuration(r.s3_check_in_time, r.s3_check_out_time);
+        if (s3Mins > 0) {
+            durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatDuration(s3Mins);
+            totalMins += s3Mins;
+        }
+        
+        let durationDisplay = '';
+        if (durHtml) {
+            if (isParttime && (s2Mins > 0 || s3Mins > 0)) {
+                durationDisplay = durHtml + `<br><strong style="font-size:0.75rem;color:#333;margin-top:2px;display:inline-block;">Total: ${formatDuration(totalMins)}</strong>`;
+            } else {
+                durationDisplay = durHtml;
+            }
+        } else {
+            durationDisplay = (r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--';
+        }
 
         let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
         if (checkinLocMultiline === '--' && r.check_in_latitude && r.check_in_longitude) {
@@ -762,10 +800,36 @@ async function loadAttendanceData() {
           if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
 
           let durHtml = '';
-          if (r.check_in_time && r.check_out_time) durHtml += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1:<br></span>' : '') + formatDuration(calculateDuration(r.check_in_time, r.check_out_time));
-          if (r.s2_check_in_time && r.s2_check_out_time) durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2:<br></span>' : '') + formatDuration(calculateDuration(r.s2_check_in_time, r.s2_check_out_time));
-          if (r.s3_check_in_time && r.s3_check_out_time) durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3:<br></span>' : '') + formatDuration(calculateDuration(r.s3_check_in_time, r.s3_check_out_time));
-          let durationDisplay = durHtml || ((r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--');
+          let totalMins = 0;
+          
+          let s1Mins = calculateDuration(r.check_in_time, r.check_out_time);
+          if (s1Mins > 0) {
+              durHtml += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatDuration(s1Mins);
+              totalMins += s1Mins;
+          }
+          
+          let s2Mins = calculateDuration(r.s2_check_in_time, r.s2_check_out_time);
+          if (s2Mins > 0) {
+              durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatDuration(s2Mins);
+              totalMins += s2Mins;
+          }
+          
+          let s3Mins = calculateDuration(r.s3_check_in_time, r.s3_check_out_time);
+          if (s3Mins > 0) {
+              durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatDuration(s3Mins);
+              totalMins += s3Mins;
+          }
+          
+          let durationDisplay = '';
+          if (durHtml) {
+              if (isParttime && (s2Mins > 0 || s3Mins > 0)) {
+                  durationDisplay = durHtml + `<br><strong style="font-size:0.75rem;color:#333;margin-top:2px;display:inline-block;">Total: ${formatDuration(totalMins)}</strong>`;
+              } else {
+                  durationDisplay = durHtml;
+              }
+          } else {
+              durationDisplay = (r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--';
+          }
 
           return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
