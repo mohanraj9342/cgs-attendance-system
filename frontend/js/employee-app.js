@@ -652,10 +652,36 @@ async function loadAttendanceHistory() {
         if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
         
         let durHtml = '';
-        if (r.check_in_time && r.check_out_time) durHtml += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1:<br></span>' : '') + formatDuration(calculateDuration(r.check_in_time, r.check_out_time));
-        if (r.s2_check_in_time && r.s2_check_out_time) durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2:<br></span>' : '') + formatDuration(calculateDuration(r.s2_check_in_time, r.s2_check_out_time));
-        if (r.s3_check_in_time && r.s3_check_out_time) durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3:<br></span>' : '') + formatDuration(calculateDuration(r.s3_check_in_time, r.s3_check_out_time));
-        let durationDisplay = durHtml || (r.duration_minutes ? formatDuration(r.duration_minutes) : '--');
+        let totalMins = 0;
+        
+        let s1Mins = calculateDuration(r.check_in_time, r.check_out_time);
+        if (s1Mins > 0) {
+            durHtml += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatDuration(s1Mins);
+            totalMins += s1Mins;
+        }
+        
+        let s2Mins = calculateDuration(r.s2_check_in_time, r.s2_check_out_time);
+        if (s2Mins > 0) {
+            durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatDuration(s2Mins);
+            totalMins += s2Mins;
+        }
+        
+        let s3Mins = calculateDuration(r.s3_check_in_time, r.s3_check_out_time);
+        if (s3Mins > 0) {
+            durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatDuration(s3Mins);
+            totalMins += s3Mins;
+        }
+        
+        let durationDisplay = '';
+        if (durHtml) {
+            if (isParttime && (s2Mins > 0 || s3Mins > 0)) {
+                durationDisplay = durHtml + `<br><strong style="font-size:0.75rem;color:#333;margin-top:2px;display:inline-block;">Total: ${formatDuration(totalMins)}</strong>`;
+            } else {
+                durationDisplay = durHtml;
+            }
+        } else {
+            durationDisplay = (r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--';
+        }
 
         let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
         if (checkinLocMultiline === '--' && r.check_in_latitude && r.check_in_longitude) {
