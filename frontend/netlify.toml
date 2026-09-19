@@ -21,16 +21,16 @@ for = "/*"
 [headers.values]
 Cache-Control = "public, max-age=3600"
 
-# Cache static assets longer
+# Cache static assets — revalidate on every deploy
 [[headers]]
 for = "/js/*"
 [headers.values]
-Cache-Control = "public, max-age=31536000"
+Cache-Control = "public, max-age=3600, must-revalidate"
 
 [[headers]]
 for = "/css/*"
 [headers.values]
-Cache-Control = "public, max-age=31536000"
+Cache-Control = "public, max-age=3600, must-revalidate"
 
 # CORS headers for API calls
 [[headers]]
