@@ -123,13 +123,33 @@ async function loadHomeDashboard() {
       const todayRecord = records.find(r => r.date === today);
 
       if (todayRecord) {
-        if (todayRecord.check_out_time) {
+        // Determine status — for parttime, check_out_time = S1 checkout only.
+        // Only mark 'Completed' when the last active session is checked out.
+        const hasS2Active = todayRecord.s2_check_in_time && !todayRecord.s2_check_out_time;
+        const hasS3Active = todayRecord.s3_check_in_time && !todayRecord.s3_check_out_time;
+        const isFullyDone = todayRecord.check_out_time && !hasS2Active && !hasS3Active;
+        if (isFullyDone) {
           document.getElementById('statTodayStatus').textContent = 'Completed';
         } else if (todayRecord.check_in_time) {
           document.getElementById('statTodayStatus').textContent = 'Checked In';
         }
-        if (todayRecord.duration_minutes !== null && todayRecord.duration_minutes !== undefined) {
-          document.getElementById('statWorkHours').textContent = formatDuration(todayRecord.duration_minutes);
+
+        // Compute total duration from ALL completed sessions (not just duration_minutes)
+        let totalDashMins = 0;
+        const s1m = calculateDuration(todayRecord.check_in_time, todayRecord.check_out_time);
+        const s2m = calculateDuration(todayRecord.s2_check_in_time, todayRecord.s2_check_out_time);
+        const s3m = calculateDuration(todayRecord.s3_check_in_time, todayRecord.s3_check_out_time);
+        if (s1m > 0) totalDashMins += s1m;
+        if (s2m > 0) totalDashMins += s2m;
+        if (s3m > 0) totalDashMins += s3m;
+
+        // Fall back to server-computed duration_minutes if frontend calc gives 0
+        if (totalDashMins <= 0 && todayRecord.duration_minutes) {
+          totalDashMins = todayRecord.duration_minutes;
+        }
+
+        if (totalDashMins > 0) {
+          document.getElementById('statWorkHours').textContent = formatDuration(totalDashMins);
         } else if (todayRecord.check_in_time) {
           document.getElementById('statWorkHours').textContent = 'In progress';
         }

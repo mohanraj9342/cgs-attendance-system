@@ -162,13 +162,19 @@ async function loadOverview() {
           let s3 = calculateDuration(r.s3_check_in_time, r.s3_check_out_time);
           if (s3 > 0) tMins += s3;
           let durStr = tMins > 0 ? formatDuration(tMins) : '--';
+          // Determine status: 'Complete' only when no session is still active
+          const anySessionActive = (r.check_in_time && !r.check_out_time) ||
+            (r.s2_check_in_time && !r.s2_check_out_time) ||
+            (r.s3_check_in_time && !r.s3_check_out_time);
+          const statusLabel = (!anySessionActive && r.check_out_time) ? 'Complete' : 'In Progress';
+          const statusBadgeClass = (!anySessionActive && r.check_out_time) ? 'success' : 'pending';
           
           return `<tr>
           <td>${r.employee_name || 'Unknown'}</td>
           <td>${r.date || ''}</td>
           <td>${formatTime(r.check_in_time) || '--'}</td>
           <td><strong style="color:#333;">${durStr}</strong></td>
-          <td><span class="badge badge-${r.check_out_time ? 'success' : 'pending'}">${r.check_out_time ? 'Complete' : 'In Progress'}</span></td>
+          <td><span class="badge badge-${statusBadgeClass}">${statusLabel}</span></td>
         </tr>`;
         }).join('');
       }
