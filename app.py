@@ -1198,12 +1198,20 @@ def get_attendance():
                 r['date'] = str(r['date']) if r.get('date') else None
                 r['check_in_time'] = str(r['check_in_time']) if r.get('check_in_time') else None
                 r['check_out_time'] = str(r['check_out_time']) if r.get('check_out_time') else None
+                r['s2_check_in_time'] = str(r['s2_check_in_time']) if r.get('s2_check_in_time') else None
+                r['s2_check_out_time'] = str(r['s2_check_out_time']) if r.get('s2_check_out_time') else None
+                r['s3_check_in_time'] = str(r['s3_check_in_time']) if r.get('s3_check_in_time') else None
+                r['s3_check_out_time'] = str(r['s3_check_out_time']) if r.get('s3_check_out_time') else None
         else:
             mapped_records = list(attendance_records)
             for r in mapped_records:
                 r['date'] = str(r.get('date')) if r.get('date') else None
                 r['check_in_time'] = str(r.get('check_in_time')) if r.get('check_in_time') else None
                 r['check_out_time'] = str(r.get('check_out_time')) if r.get('check_out_time') else None
+                r['s2_check_in_time'] = str(r.get('s2_check_in_time')) if r.get('s2_check_in_time') else None
+                r['s2_check_out_time'] = str(r.get('s2_check_out_time')) if r.get('s2_check_out_time') else None
+                r['s3_check_in_time'] = str(r.get('s3_check_in_time')) if r.get('s3_check_in_time') else None
+                r['s3_check_out_time'] = str(r.get('s3_check_out_time')) if r.get('s3_check_out_time') else None
         
         # Calculate hours worked for each record and backfill missing addresses
         for record in mapped_records:
@@ -1211,25 +1219,38 @@ def get_attendance():
                 # Note: Geocoding backfill is now handled asynchronously by a background thread
                 pass
 
-                # 2. Calculate duration
-                if record['check_in_time'] and record['check_out_time']:
-                    checkin_str = str(record['check_in_time']).split('.')[0]
-                    checkout_str = str(record['check_out_time']).split('.')[0]
-                    checkin_dt = datetime.strptime(checkin_str, "%H:%M:%S")
-                    checkout_dt = datetime.strptime(checkout_str, "%H:%M:%S")
-                    time_diff = checkout_dt - checkin_dt
-                    record['hours_worked'] = round(time_diff.total_seconds() / 3600, 1)
-                    if record.get('duration_minutes') is None:
-                        record['duration_minutes'] = int(time_diff.total_seconds() / 60)
+                # 2. Calculate durations robustly
+                total_minutes = 0
+                for i, (in_key, out_key, min_key) in enumerate([
+                    ('check_in_time', 'check_out_time', 's1_minutes'),
+                    ('s2_check_in_time', 's2_check_out_time', 's2_minutes'),
+                    ('s3_check_in_time', 's3_check_out_time', 's3_minutes')
+                ]):
+                    record[min_key] = 0
+                    if record.get(in_key) and record.get(out_key):
+                        try:
+                            c_in = str(record[in_key]).split('.')[0]
+                            if ' ' in c_in: c_in = c_in.split(' ')[-1]
+                            c_out = str(record[out_key]).split('.')[0]
+                            if ' ' in c_out: c_out = c_out.split(' ')[-1]
+                            in_dt = datetime.strptime(c_in, "%H:%M:%S")
+                            out_dt = datetime.strptime(c_out, "%H:%M:%S")
+                            diff_secs = (out_dt - in_dt).total_seconds()
+                            if diff_secs < 0: diff_secs += 24 * 3600
+                            mins = int(diff_secs / 60)
+                            record[min_key] = mins
+                            total_minutes += mins
+                        except Exception as e:
+                            pass
+
+                if total_minutes > 0:
+                    record['hours_worked'] = round(total_minutes / 60, 1)
+                    record['duration_minutes'] = total_minutes
                 else:
                     record['hours_worked'] = None
-                    if record.get('duration_minutes') is None:
-                        record['duration_minutes'] = None
-            except (ValueError, TypeError) as e:
-                logger.error(f"Error calculating metrics for admin record: {e}")
-                record['hours_worked'] = None
-                if record.get('duration_minutes') is None:
                     record['duration_minutes'] = None
+            except Exception as e:
+                logger.error(f"Error calculating metrics for admin record: {e}")
         
         # Return JSON for API clients
         return jsonify({
@@ -2203,21 +2224,43 @@ def get_employee_attendance_api():
                 # Note: Geocoding backfill is handled asynchronously
                 pass
                 
-                # 2. Calculate duration
-                if record.get('check_in_time') and record.get('check_out_time'):
-                    checkin_str = str(record['check_in_time']).split('.')[0]
-                    checkout_str = str(record['check_out_time']).split('.')[0]
-                    checkin_dt = datetime.strptime(checkin_str, "%H:%M:%S")
-                    checkout_dt = datetime.strptime(checkout_str, "%H:%M:%S")
-                    time_diff = checkout_dt - checkin_dt
-                    record['duration_minutes'] = int(time_diff.total_seconds() / 60)
+                # 2. Calculate durations robustly
+                total_minutes = 0
+                for i, (in_key, out_key, min_key) in enumerate([
+                    ('check_in_time', 'check_out_time', 's1_minutes'),
+                    ('s2_check_in_time', 's2_check_out_time', 's2_minutes'),
+                    ('s3_check_in_time', 's3_check_out_time', 's3_minutes')
+                ]):
+                    record[min_key] = 0
+                    if record.get(in_key) and record.get(out_key):
+                        try:
+                            c_in = str(record[in_key]).split('.')[0]
+                            if ' ' in c_in: c_in = c_in.split(' ')[-1]
+                            c_out = str(record[out_key]).split('.')[0]
+                            if ' ' in c_out: c_out = c_out.split(' ')[-1]
+                            in_dt = datetime.strptime(c_in, "%H:%M:%S")
+                            out_dt = datetime.strptime(c_out, "%H:%M:%S")
+                            diff_secs = (out_dt - in_dt).total_seconds()
+                            if diff_secs < 0: diff_secs += 24 * 3600
+                            mins = int(diff_secs / 60)
+                            record[min_key] = mins
+                            total_minutes += mins
+                        except Exception as e:
+                            pass
+
+                if total_minutes > 0:
+                    record['duration_minutes'] = total_minutes
                 else:
                     record['duration_minutes'] = None
                     
-                # Format time strings
+                # Format time strings (all sessions)
                 record['date'] = str(record['date']) if record.get('date') else None
                 record['check_in_time'] = str(record['check_in_time']) if record.get('check_in_time') else None
                 record['check_out_time'] = str(record['check_out_time']) if record.get('check_out_time') else None
+                record['s2_check_in_time'] = str(record['s2_check_in_time']) if record.get('s2_check_in_time') else None
+                record['s2_check_out_time'] = str(record['s2_check_out_time']) if record.get('s2_check_out_time') else None
+                record['s3_check_in_time'] = str(record['s3_check_in_time']) if record.get('s3_check_in_time') else None
+                record['s3_check_out_time'] = str(record['s3_check_out_time']) if record.get('s3_check_out_time') else None
             except Exception as e:
                 logger.error(f"Error processing employee record: {e}")
                 

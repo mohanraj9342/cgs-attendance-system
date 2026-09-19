@@ -637,7 +637,7 @@ async function loadAttendanceHistory() {
         
         let photoIcons = (checkinPhotoHtml || checkoutPhotoHtml) ? `${checkinPhotoHtml}${checkoutPhotoHtml}` : '--';
 
-        const isParttime = user.role === 'parttime';
+        const isParttime = user.role === 'parttime' || user.role === 'student' || !!r.s2_check_in_time || !!r.s3_check_in_time;
         let checkinTimeDisplay = '';
         if (r.check_in_time) checkinTimeDisplay += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatTime(r.check_in_time);
         if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatTime(r.s2_check_in_time);
@@ -654,19 +654,20 @@ async function loadAttendanceHistory() {
         let durHtml = '';
         let totalMins = 0;
         
-        let s1Mins = calculateDuration(r.check_in_time, r.check_out_time);
+        let s1Mins = (r.s1_minutes !== undefined && r.s1_minutes > 0) ? r.s1_minutes : calculateDuration(r.check_in_time, r.check_out_time);
+        if (s1Mins <= 0 && r.duration_minutes && !r.s2_check_in_time) s1Mins = r.duration_minutes;
         if (s1Mins > 0) {
             durHtml += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatDuration(s1Mins);
             totalMins += s1Mins;
         }
         
-        let s2Mins = calculateDuration(r.s2_check_in_time, r.s2_check_out_time);
+        let s2Mins = (r.s2_minutes !== undefined && r.s2_minutes > 0) ? r.s2_minutes : calculateDuration(r.s2_check_in_time, r.s2_check_out_time);
         if (s2Mins > 0) {
             durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatDuration(s2Mins);
             totalMins += s2Mins;
         }
         
-        let s3Mins = calculateDuration(r.s3_check_in_time, r.s3_check_out_time);
+        let s3Mins = (r.s3_minutes !== undefined && r.s3_minutes > 0) ? r.s3_minutes : calculateDuration(r.s3_check_in_time, r.s3_check_out_time);
         if (s3Mins > 0) {
             durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatDuration(s3Mins);
             totalMins += s3Mins;
