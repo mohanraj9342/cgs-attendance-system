@@ -249,6 +249,28 @@
                 </div>
               </div>
 
+              <!-- Half Day / Full Day Toggle -->
+              <div class="form-group" id="leaveDurationGroup">
+                <label class="form-label">Leave Duration *</label>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:4px;">
+                  <label style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:10px 20px; border:2px solid #e0e0e0; border-radius:10px; font-weight:600; font-size:0.92rem; transition:all 0.2s; background:#fff;" id="leaveDurationFullLabel">
+                    <input type="radio" name="leaveDuration" id="leaveDurationFull" value="full_day" checked onchange="onLeaveDurationChange()" style="accent-color:#1a73e8; width:16px; height:16px;">
+                    🗓️ Full Day
+                  </label>
+                  <label style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:10px 20px; border:2px solid #e0e0e0; border-radius:10px; font-weight:600; font-size:0.92rem; transition:all 0.2s; background:#fff;" id="leaveDurationHalfLabel">
+                    <input type="radio" name="leaveDuration" id="leaveDurationHalf" value="half_day" onchange="onLeaveDurationChange()" style="accent-color:#1a73e8; width:16px; height:16px;">
+                    🌗 Half Day
+                  </label>
+                </div>
+                <!-- Half-day session picker (shown only when Half Day is selected) -->
+                <div id="halfDaySessionGroup" style="display:none; margin-top:10px;">
+                  <select class="form-select" id="halfDaySession">
+                    <option value="morning">🌅 Morning (First Half)</option>
+                    <option value="afternoon">🌇 Afternoon (Second Half)</option>
+                  </select>
+                </div>
+              </div>
+
               <!-- Dynamic leave warning -->
               <div id="leaveWarningBanner" style="display:none; margin-bottom:1rem; padding:12px 16px; border-radius:8px; font-size:0.9rem; font-weight:500;"></div>
 

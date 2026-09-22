@@ -845,6 +845,30 @@ async function loadLeaveBalance() {
   updateLeaveWarning();
 }
 
+// Handle Half Day / Full Day radio change
+function onLeaveDurationChange() {
+  const isHalf = document.getElementById('leaveDurationHalf').checked;
+  const halfGroup = document.getElementById('halfDaySessionGroup');
+  const fullLabel = document.getElementById('leaveDurationFullLabel');
+  const halfLabel = document.getElementById('leaveDurationHalfLabel');
+
+  if (halfGroup) halfGroup.style.display = isHalf ? 'block' : 'none';
+
+  // Highlight selected label
+  if (fullLabel) {
+    fullLabel.style.borderColor = isHalf ? '#e0e0e0' : '#1a73e8';
+    fullLabel.style.background  = isHalf ? '#fff' : '#e8f0fe';
+    fullLabel.style.color       = isHalf ? '' : '#1a73e8';
+  }
+  if (halfLabel) {
+    halfLabel.style.borderColor = isHalf ? '#1a73e8' : '#e0e0e0';
+    halfLabel.style.background  = isHalf ? '#e8f0fe' : '#fff';
+    halfLabel.style.color       = isHalf ? '#1a73e8' : '';
+  }
+
+  updateLeaveWarning();
+}
+
 function updateLeaveWarning() {
   const banner = document.getElementById('leaveWarningBanner');
   if (!banner) return;
@@ -864,7 +888,11 @@ function updateLeaveWarning() {
     return;
   }
 
-  const daysRequested = Math.floor((endDate - startDate) / (1000 * 60 * 60 * 24)) + 1;
+  const isHalf = document.getElementById('leaveDurationHalf') && document.getElementById('leaveDurationHalf').checked;
+  const fullDays = Math.floor((endDate - startDate) / (1000 * 60 * 60 * 24)) + 1;
+  const daysRequested = isHalf ? 0.5 : fullDays;
+  const daysLabel = isHalf ? '0.5 (Half Day)' : `${fullDays} day(s)`;
+
   const available = cachedLeaveBalance.available;
   const accrued = cachedLeaveBalance.accrued;
   const taken = cachedLeaveBalance.taken;
@@ -872,21 +900,18 @@ function updateLeaveWarning() {
   banner.style.display = 'block';
 
   if (available <= 0) {
-    // Zero balance
     banner.style.background = '#ffebee';
     banner.style.borderLeft = '4px solid #e53935';
     banner.style.color = '#c62828';
-    banner.innerHTML = `⚠️ You have <strong>0 leaves</strong> available. Applying for <strong>${daysRequested} day(s)</strong> may result in <strong>salary deduction</strong>.`;
+    banner.innerHTML = `⚠️ You have <strong>0 leaves</strong> available. Applying for <strong>${daysLabel}</strong> may result in <strong>salary deduction</strong>.`;
   } else if (daysRequested > available) {
-    // Exceeds balance
-    const extra = daysRequested - available;
+    const extra = (daysRequested - available).toFixed(1);
     banner.style.background = '#fff3e0';
     banner.style.borderLeft = '4px solid #fb8c00';
     banner.style.color = '#e65100';
-    banner.innerHTML = `⚠️ You have <strong>${accrued} leaves</strong> for this year, taken <strong>${taken}</strong>. Available: <strong>${available}</strong>. You're applying for <strong>${daysRequested} day(s)</strong> — <strong>${extra} extra day(s)</strong> may result in salary deduction.`;
+    banner.innerHTML = `⚠️ You have <strong>${accrued} leaves</strong> for this year, taken <strong>${taken}</strong>. Available: <strong>${available}</strong>. You're applying for <strong>${daysLabel}</strong> — <strong>${extra} extra day(s)</strong> may result in salary deduction.`;
   } else {
-    // Within balance
-    const remaining = available - daysRequested;
+    const remaining = (available - daysRequested).toFixed(1).replace(/\.0$/, '');
     banner.style.background = '#e8f5e9';
     banner.style.borderLeft = '4px solid #43a047';
     banner.style.color = '#2e7d32';
@@ -903,14 +928,24 @@ async function submitLeaveRequest() {
 
   if (!startDate || !endDate) { toast('Please select dates', 'error'); return; }
 
+  const isHalf = document.getElementById('leaveDurationHalf') && document.getElementById('leaveDurationHalf').checked;
+  const leaveDuration = isHalf ? 'half_day' : 'full_day';
+  const halfDaySession = isHalf && document.getElementById('halfDaySession')
+    ? document.getElementById('halfDaySession').value
+    : null;
+
+  const payload = {
+    leave_type: leaveType,
+    start_date: startDate,
+    end_date: endDate,
+    reason: reason || 'Leave request',
+    leave_duration: leaveDuration
+  };
+  if (halfDaySession) payload.half_day_session = halfDaySession;
+
   const res = await apiCall('/request_leave', {
     method: 'POST',
-    body: JSON.stringify({
-      leave_type: leaveType,
-      start_date: startDate,
-      end_date: endDate,
-      reason: reason || 'Leave request'
-    })
+    body: JSON.stringify(payload)
   });
 
   if (res && res.success) {
@@ -919,6 +954,11 @@ async function submitLeaveRequest() {
     document.getElementById('leaveFrom').value = '';
     document.getElementById('leaveTo').value = '';
     document.getElementById('leaveReason').value = '';
+    // Reset duration back to full day
+    if (document.getElementById('leaveDurationFull')) {
+      document.getElementById('leaveDurationFull').checked = true;
+      onLeaveDurationChange();
+    }
     // Hide warning banner and refresh balance
     const banner = document.getElementById('leaveWarningBanner');
     if (banner) banner.style.display = 'none';
