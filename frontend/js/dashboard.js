@@ -133,7 +133,7 @@ async function capturePhotoAndLocation() {
 
         // Capture photo
         showMessage('Requesting camera...', 'info', 2000);
-        const photo = await capturePhoto();
+        const photo = await capturePhotoInput();
         currentAttendanceData.photo = photo;
 
         document.getElementById('photoPreview').innerHTML = `
