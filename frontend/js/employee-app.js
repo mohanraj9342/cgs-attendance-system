@@ -22,7 +22,15 @@ document.addEventListener('DOMContentLoaded', () => {
   requireEmployee();
   const user = getCurrentUser();
   document.getElementById('sidebarUserName').textContent = user.employeeName || user.username;
-  document.getElementById('userAvatar').textContent = (user.employeeName || 'E')[0].toUpperCase();
+  document.getElementById('userAvatar').textContent = (user.employeeName || user.username || 'E')[0].toUpperCase();
+
+  // Set role label dynamically from actual role stored in localStorage
+  const roleLabel = document.getElementById('sidebarUserRole');
+  if (roleLabel) roleLabel.textContent = (user.role || 'employee').toUpperCase();
+
+  // Update portal label if admin is viewing the employee dashboard
+  const portalLabel = document.getElementById('sidebarPortalLabel');
+  if (portalLabel && user.role === 'admin') portalLabel.textContent = 'Admin Portal';
   
   fetchHolidaysForDatePickers().then(() => {
     initHolidayDatePickers();
