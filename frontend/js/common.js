@@ -217,10 +217,38 @@ function formatDateTime(datetime) {
 function calculateDuration(checkIn, checkOut) {
     if (!checkIn || !checkOut) return 0;
     
-    const start = new Date(`2024-01-01 ${checkIn}`);
-    const end = new Date(`2024-01-01 ${checkOut}`);
+    function parseToMinutes(tStr) {
+        if (!tStr) return 0;
+        try {
+            if (tStr.includes('T')) tStr = tStr.split('T')[1];
+            else if (tStr.includes(' ') && tStr.includes('-')) tStr = tStr.split(' ')[1];
+            
+            let ampm = '';
+            if (tStr.toLowerCase().includes('pm')) ampm = 'pm';
+            if (tStr.toLowerCase().includes('am')) ampm = 'am';
+            
+            tStr = tStr.replace(/[ap]m/i, '').trim();
+            const parts = tStr.split(':');
+            let h = parseInt(parts[0] || '0', 10);
+            let m = parseInt(parts[1] || '0', 10);
+            
+            if (ampm === 'pm' && h < 12) h += 12;
+            if (ampm === 'am' && h === 12) h = 0;
+            
+            return (h * 60) + m;
+        } catch (e) {
+            return 0;
+        }
+    }
     
-    return Math.round((end - start) / (1000 * 60));
+    const startMins = parseToMinutes(checkIn);
+    const endMins = parseToMinutes(checkOut);
+    
+    if (!startMins || !endMins) return 0;
+    
+    let diff = endMins - startMins;
+    if (diff < 0) diff += 24 * 60; // Handle overnight shift
+    return diff;
 }
 
 // Format duration
@@ -444,6 +472,17 @@ function buildFullAttendanceGrid(attList = [], holidaysList = [], leaveList = []
         check_out_address: r.check_out_address,
         image_path_checkin: r.image_path_checkin,
         image_path_checkout: r.image_path_checkout,
+        s2_check_in_time: r.s2_check_in_time,
+        s2_check_out_time: r.s2_check_out_time,
+        s2_image_path_checkin: r.s2_image_path_checkin,
+        s2_image_path_checkout: r.s2_image_path_checkout,
+        s3_check_in_time: r.s3_check_in_time,
+        s3_check_out_time: r.s3_check_out_time,
+        s3_image_path_checkin: r.s3_image_path_checkin,
+        s3_image_path_checkout: r.s3_image_path_checkout,
+        s1_minutes: r.s1_minutes,
+        s2_minutes: r.s2_minutes,
+        s3_minutes: r.s3_minutes,
         status: r.check_out_time ? 'Completed' : 'Checked In',
         statusType: 'present'
       });

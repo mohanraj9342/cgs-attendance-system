@@ -22,7 +22,15 @@ document.addEventListener('DOMContentLoaded', () => {
   requireEmployee();
   const user = getCurrentUser();
   document.getElementById('sidebarUserName').textContent = user.employeeName || user.username;
-  document.getElementById('userAvatar').textContent = (user.employeeName || 'E')[0].toUpperCase();
+  document.getElementById('userAvatar').textContent = (user.employeeName || user.username || 'E')[0].toUpperCase();
+
+  // Set role label dynamically from actual role stored in localStorage
+  const roleLabel = document.getElementById('sidebarUserRole');
+  if (roleLabel) roleLabel.textContent = (user.role || 'employee').toUpperCase();
+
+  // Update portal label if admin is viewing the employee dashboard
+  const portalLabel = document.getElementById('sidebarPortalLabel');
+  if (portalLabel && user.role === 'admin') portalLabel.textContent = 'Admin Portal';
   
   fetchHolidaysForDatePickers().then(() => {
     initHolidayDatePickers();
@@ -123,13 +131,33 @@ async function loadHomeDashboard() {
       const todayRecord = records.find(r => r.date === today);
 
       if (todayRecord) {
-        if (todayRecord.check_out_time) {
+        // Determine status — for parttime, check_out_time = S1 checkout only.
+        // Only mark 'Completed' when the last active session is checked out.
+        const hasS2Active = todayRecord.s2_check_in_time && !todayRecord.s2_check_out_time;
+        const hasS3Active = todayRecord.s3_check_in_time && !todayRecord.s3_check_out_time;
+        const isFullyDone = todayRecord.check_out_time && !hasS2Active && !hasS3Active;
+        if (isFullyDone) {
           document.getElementById('statTodayStatus').textContent = 'Completed';
         } else if (todayRecord.check_in_time) {
           document.getElementById('statTodayStatus').textContent = 'Checked In';
         }
-        if (todayRecord.duration_minutes !== null && todayRecord.duration_minutes !== undefined) {
-          document.getElementById('statWorkHours').textContent = formatDuration(todayRecord.duration_minutes);
+
+        // Compute total duration from ALL completed sessions (not just duration_minutes)
+        let totalDashMins = 0;
+        const s1m = calculateDuration(todayRecord.check_in_time, todayRecord.check_out_time);
+        const s2m = calculateDuration(todayRecord.s2_check_in_time, todayRecord.s2_check_out_time);
+        const s3m = calculateDuration(todayRecord.s3_check_in_time, todayRecord.s3_check_out_time);
+        if (s1m > 0) totalDashMins += s1m;
+        if (s2m > 0) totalDashMins += s2m;
+        if (s3m > 0) totalDashMins += s3m;
+
+        // Fall back to server-computed duration_minutes if frontend calc gives 0
+        if (totalDashMins <= 0 && todayRecord.duration_minutes) {
+          totalDashMins = todayRecord.duration_minutes;
+        }
+
+        if (totalDashMins > 0) {
+          document.getElementById('statWorkHours').textContent = formatDuration(totalDashMins);
         } else if (todayRecord.check_in_time) {
           document.getElementById('statWorkHours').textContent = 'In progress';
         }
@@ -637,7 +665,7 @@ async function loadAttendanceHistory() {
         
         let photoIcons = (checkinPhotoHtml || checkoutPhotoHtml) ? `${checkinPhotoHtml}${checkoutPhotoHtml}` : '--';
 
-        const isParttime = user.role === 'parttime';
+        const isParttime = user.role === 'parttime' || user.role === 'student' || !!r.s2_check_in_time || !!r.s3_check_in_time;
         let checkinTimeDisplay = '';
         if (r.check_in_time) checkinTimeDisplay += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatTime(r.check_in_time);
         if (r.s2_check_in_time) checkinTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatTime(r.s2_check_in_time);
@@ -650,7 +678,40 @@ async function loadAttendanceHistory() {
         if (r.s2_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatTime(r.s2_check_out_time);
         if (r.s3_check_out_time) checkoutTimeDisplay += '<br>' + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatTime(r.s3_check_out_time);
         if (!checkoutTimeDisplay) checkoutTimeDisplay = '--';
-        let durationDisplay = r.duration_minutes ? formatDuration(r.duration_minutes) : '--';
+        
+        let durHtml = '';
+        let totalMins = 0;
+        
+        let s1Mins = (r.s1_minutes !== undefined && r.s1_minutes > 0) ? r.s1_minutes : calculateDuration(r.check_in_time, r.check_out_time);
+        if (s1Mins <= 0 && r.duration_minutes && !r.s2_check_in_time) s1Mins = r.duration_minutes;
+        if (s1Mins > 0) {
+            durHtml += (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 1: </span>' : '') + formatDuration(s1Mins);
+            totalMins += s1Mins;
+        }
+        
+        let s2Mins = (r.s2_minutes !== undefined && r.s2_minutes > 0) ? r.s2_minutes : calculateDuration(r.s2_check_in_time, r.s2_check_out_time);
+        if (s2Mins > 0) {
+            durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 2: </span>' : '') + formatDuration(s2Mins);
+            totalMins += s2Mins;
+        }
+        
+        let s3Mins = (r.s3_minutes !== undefined && r.s3_minutes > 0) ? r.s3_minutes : calculateDuration(r.s3_check_in_time, r.s3_check_out_time);
+        if (s3Mins > 0) {
+            durHtml += (durHtml ? '<br>' : '') + (isParttime ? '<span style="font-size:0.75rem;color:#888;">Session 3: </span>' : '') + formatDuration(s3Mins);
+            totalMins += s3Mins;
+        }
+        
+        let durationDisplay = '';
+        if (durHtml) {
+            if (isParttime && (s2Mins > 0 || s3Mins > 0)) {
+                durationDisplay = durHtml + `<br><strong style="font-size:0.75rem;color:#333;margin-top:2px;display:inline-block;">Total: ${formatDuration(totalMins)}</strong>`;
+            } else {
+                durationDisplay = durHtml;
+            }
+        } else {
+            durationDisplay = (r.duration_minutes !== null && r.duration_minutes !== undefined) ? formatDuration(r.duration_minutes) : '--';
+        }
+
         let checkinLocMultiline = formatAddressMultiline(r.check_in_address);
         if (checkinLocMultiline === '--' && r.check_in_latitude && r.check_in_longitude) {
           checkinLocMultiline = `<span class="geo-address-cell" data-lat="${r.check_in_latitude}" data-lon="${r.check_in_longitude}" data-multiline="true">--</span>`;
@@ -784,6 +845,30 @@ async function loadLeaveBalance() {
   updateLeaveWarning();
 }
 
+// Handle Half Day / Full Day radio change
+function onLeaveDurationChange() {
+  const isHalf = document.getElementById('leaveDurationHalf').checked;
+  const halfGroup = document.getElementById('halfDaySessionGroup');
+  const fullLabel = document.getElementById('leaveDurationFullLabel');
+  const halfLabel = document.getElementById('leaveDurationHalfLabel');
+
+  if (halfGroup) halfGroup.style.display = isHalf ? 'block' : 'none';
+
+  // Highlight selected label
+  if (fullLabel) {
+    fullLabel.style.borderColor = isHalf ? '#e0e0e0' : '#1a73e8';
+    fullLabel.style.background  = isHalf ? '#fff' : '#e8f0fe';
+    fullLabel.style.color       = isHalf ? '' : '#1a73e8';
+  }
+  if (halfLabel) {
+    halfLabel.style.borderColor = isHalf ? '#1a73e8' : '#e0e0e0';
+    halfLabel.style.background  = isHalf ? '#e8f0fe' : '#fff';
+    halfLabel.style.color       = isHalf ? '#1a73e8' : '';
+  }
+
+  updateLeaveWarning();
+}
+
 function updateLeaveWarning() {
   const banner = document.getElementById('leaveWarningBanner');
   if (!banner) return;
@@ -803,7 +888,11 @@ function updateLeaveWarning() {
     return;
   }
 
-  const daysRequested = Math.floor((endDate - startDate) / (1000 * 60 * 60 * 24)) + 1;
+  const isHalf = document.getElementById('leaveDurationHalf') && document.getElementById('leaveDurationHalf').checked;
+  const fullDays = Math.floor((endDate - startDate) / (1000 * 60 * 60 * 24)) + 1;
+  const daysRequested = isHalf ? 0.5 : fullDays;
+  const daysLabel = isHalf ? '0.5 (Half Day)' : `${fullDays} day(s)`;
+
   const available = cachedLeaveBalance.available;
   const accrued = cachedLeaveBalance.accrued;
   const taken = cachedLeaveBalance.taken;
@@ -811,21 +900,18 @@ function updateLeaveWarning() {
   banner.style.display = 'block';
 
   if (available <= 0) {
-    // Zero balance
     banner.style.background = '#ffebee';
     banner.style.borderLeft = '4px solid #e53935';
     banner.style.color = '#c62828';
-    banner.innerHTML = `⚠️ You have <strong>0 leaves</strong> available. Applying for <strong>${daysRequested} day(s)</strong> may result in <strong>salary deduction</strong>.`;
+    banner.innerHTML = `⚠️ You have <strong>0 leaves</strong> available. Applying for <strong>${daysLabel}</strong> may result in <strong>salary deduction</strong>.`;
   } else if (daysRequested > available) {
-    // Exceeds balance
-    const extra = daysRequested - available;
+    const extra = (daysRequested - available).toFixed(1);
     banner.style.background = '#fff3e0';
     banner.style.borderLeft = '4px solid #fb8c00';
     banner.style.color = '#e65100';
-    banner.innerHTML = `⚠️ You have <strong>${accrued} leaves</strong> for this year, taken <strong>${taken}</strong>. Available: <strong>${available}</strong>. You're applying for <strong>${daysRequested} day(s)</strong> — <strong>${extra} extra day(s)</strong> may result in salary deduction.`;
+    banner.innerHTML = `⚠️ You have <strong>${accrued} leaves</strong> for this year, taken <strong>${taken}</strong>. Available: <strong>${available}</strong>. You're applying for <strong>${daysLabel}</strong> — <strong>${extra} extra day(s)</strong> may result in salary deduction.`;
   } else {
-    // Within balance
-    const remaining = available - daysRequested;
+    const remaining = (available - daysRequested).toFixed(1).replace(/\.0$/, '');
     banner.style.background = '#e8f5e9';
     banner.style.borderLeft = '4px solid #43a047';
     banner.style.color = '#2e7d32';
@@ -842,14 +928,24 @@ async function submitLeaveRequest() {
 
   if (!startDate || !endDate) { toast('Please select dates', 'error'); return; }
 
+  const isHalf = document.getElementById('leaveDurationHalf') && document.getElementById('leaveDurationHalf').checked;
+  const leaveDuration = isHalf ? 'half_day' : 'full_day';
+  const halfDaySession = isHalf && document.getElementById('halfDaySession')
+    ? document.getElementById('halfDaySession').value
+    : null;
+
+  const payload = {
+    leave_type: leaveType,
+    start_date: startDate,
+    end_date: endDate,
+    reason: reason || 'Leave request',
+    leave_duration: leaveDuration
+  };
+  if (halfDaySession) payload.half_day_session = halfDaySession;
+
   const res = await apiCall('/request_leave', {
     method: 'POST',
-    body: JSON.stringify({
-      leave_type: leaveType,
-      start_date: startDate,
-      end_date: endDate,
-      reason: reason || 'Leave request'
-    })
+    body: JSON.stringify(payload)
   });
 
   if (res && res.success) {
@@ -858,6 +954,11 @@ async function submitLeaveRequest() {
     document.getElementById('leaveFrom').value = '';
     document.getElementById('leaveTo').value = '';
     document.getElementById('leaveReason').value = '';
+    // Reset duration back to full day
+    if (document.getElementById('leaveDurationFull')) {
+      document.getElementById('leaveDurationFull').checked = true;
+      onLeaveDurationChange();
+    }
     // Hide warning banner and refresh balance
     const banner = document.getElementById('leaveWarningBanner');
     if (banner) banner.style.display = 'none';

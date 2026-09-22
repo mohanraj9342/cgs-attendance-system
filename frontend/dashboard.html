@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="build" content="20260922-1">
   <title>Employee Dashboard - CGS Attendance</title>
-  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/styles.css?v=20260922">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 </head>
@@ -17,7 +18,7 @@
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
         <h2>CGS Attendance</h2>
-        <span>Employee Portal</span>
+        <span id="sidebarPortalLabel">Employee Portal</span>
       </div>
       <ul class="sidebar-nav">
         <li class="nav-section">Main</li>
@@ -63,7 +64,7 @@
           <div class="user-avatar" id="userAvatar">E</div>
           <div class="user-info">
             <div class="user-name" id="sidebarUserName">Employee</div>
-            <div class="user-role">Employee</div>
+            <div class="user-role" id="sidebarUserRole">Employee</div>
           </div>
         </div>
       </div>
@@ -249,6 +250,28 @@
                 </div>
               </div>
 
+              <!-- Half Day / Full Day Toggle -->
+              <div class="form-group" id="leaveDurationGroup">
+                <label class="form-label">Leave Duration *</label>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:4px;">
+                  <label style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:10px 20px; border:2px solid #e0e0e0; border-radius:10px; font-weight:600; font-size:0.92rem; transition:all 0.2s; background:#fff;" id="leaveDurationFullLabel">
+                    <input type="radio" name="leaveDuration" id="leaveDurationFull" value="full_day" checked onchange="onLeaveDurationChange()" style="accent-color:#1a73e8; width:16px; height:16px;">
+                    🗓️ Full Day
+                  </label>
+                  <label style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:10px 20px; border:2px solid #e0e0e0; border-radius:10px; font-weight:600; font-size:0.92rem; transition:all 0.2s; background:#fff;" id="leaveDurationHalfLabel">
+                    <input type="radio" name="leaveDuration" id="leaveDurationHalf" value="half_day" onchange="onLeaveDurationChange()" style="accent-color:#1a73e8; width:16px; height:16px;">
+                    🌗 Half Day
+                  </label>
+                </div>
+                <!-- Half-day session picker (shown only when Half Day is selected) -->
+                <div id="halfDaySessionGroup" style="display:none; margin-top:10px;">
+                  <select class="form-select" id="halfDaySession">
+                    <option value="morning">🌅 Morning (First Half)</option>
+                    <option value="afternoon">🌇 Afternoon (Second Half)</option>
+                  </select>
+                </div>
+              </div>
+
               <!-- Dynamic leave warning -->
               <div id="leaveWarningBanner" style="display:none; margin-bottom:1rem; padding:12px 16px; border-radius:8px; font-size:0.9rem; font-weight:500;"></div>
 
@@ -364,9 +387,9 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-  <script src="/js/api.js"></script>
-  <script src="/js/auth.js"></script>
-  <script src="/js/common.js"></script>
-  <script src="/js/employee-app.js"></script>
+  <script src="/js/api.js?v=20260922"></script>
+  <script src="/js/auth.js?v=20260922"></script>
+  <script src="/js/common.js?v=20260922"></script>
+  <script src="/js/employee-app.js?v=20260922"></script>
 </body>
 </html>
