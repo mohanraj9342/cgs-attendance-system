@@ -15,7 +15,13 @@ to = ":splat"
 status = 200
 force = false
 
-# Cache control
+# HTML files — never cache so latest deploy is always served
+[[headers]]
+for = "/*.html"
+[headers.values]
+Cache-Control = "no-cache, no-store, must-revalidate"
+
+# Cache control for everything else
 [[headers]]
 for = "/*"
 [headers.values]
@@ -25,12 +31,12 @@ Cache-Control = "public, max-age=3600"
 [[headers]]
 for = "/js/*"
 [headers.values]
-Cache-Control = "public, max-age=3600, must-revalidate"
+Cache-Control = "public, max-age=31536000, immutable"
 
 [[headers]]
 for = "/css/*"
 [headers.values]
-Cache-Control = "public, max-age=3600, must-revalidate"
+Cache-Control = "public, max-age=31536000, immutable"
 
 # CORS headers for API calls
 [[headers]]
