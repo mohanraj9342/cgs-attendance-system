@@ -156,8 +156,8 @@ async function getLocation() {
     }
 }
 
-// Capture photo from camera
-async function capturePhoto() {
+// Capture photo from camera via input
+async function capturePhotoInput() {
     return new Promise((resolve, reject) => {
         const input = document.createElement("input");
         input.type = "file";
