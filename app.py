@@ -569,7 +569,7 @@ def get_leave_balance(cursor, user_id):
     year_start = date(current_year, 1, 1)
     year_end = date(current_year, 12, 31)
     cursor.execute("""
-        SELECT start_date, end_date FROM leave_requests
+        SELECT start_date, end_date, leave_duration FROM leave_requests
         WHERE user_id = %s AND status IN ('approved', 'Approved')
           AND start_date <= %s AND end_date >= %s
     """, (user_id, year_end, year_start))
@@ -579,6 +579,8 @@ def get_leave_balance(cursor, user_id):
     for row in leave_rows:
         sd = row['start_date'] if isinstance(row, dict) else row[0]
         ed = row['end_date'] if isinstance(row, dict) else row[1]
+        leave_duration = row.get('leave_duration', 'full_day') if isinstance(row, dict) else (row[2] if len(row) > 2 else 'full_day')
+        
         if isinstance(sd, str):
             sd = datetime.strptime(sd, '%Y-%m-%d').date()
         elif isinstance(sd, datetime):
@@ -591,7 +593,10 @@ def get_leave_balance(cursor, user_id):
         sd = max(sd, year_start)
         ed = min(ed, year_end)
         # Count inclusive days
-        taken += (ed - sd).days + 1
+        if leave_duration == 'half_day':
+            taken += 0.5
+        else:
+            taken += (ed - sd).days + 1
 
     available = max(0, accrued - taken)
 
@@ -2278,7 +2283,7 @@ def get_employee_leave_requests_api():
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT leave_request_id as leave_id, leave_type, start_date, end_date, reason, status, created_at, reviewed_by, review_date
+            SELECT leave_request_id as leave_id, leave_type, start_date, end_date, reason, status, created_at, reviewed_by, review_date, leave_duration, half_day_session
             FROM leave_requests 
             WHERE user_id=%s
             ORDER BY created_at DESC 
@@ -2857,6 +2862,8 @@ def request_leave():
     start_date_str = data.get('start_date')
     end_date_str = data.get('end_date')
     reason = (data.get('reason') or '').strip()
+    leave_duration = data.get('leave_duration', 'full_day')
+    half_day_session = data.get('half_day_session')
 
     def error_response(msg):
         if is_json:
@@ -2884,7 +2891,11 @@ def request_leave():
         return error_response('End date cannot be before start date.')
 
     # Duration (inclusive days)
-    days_requested = (end_dt - start_dt).days + 1
+    if leave_duration == 'half_day':
+        days_requested = 0.5
+    else:
+        days_requested = (end_dt - start_dt).days + 1
+        
     if days_requested <= 0:
         return error_response('Invalid date range.')
 
@@ -2919,9 +2930,9 @@ def request_leave():
         # Insert request
         cursor2 = conn.cursor()
         cursor2.execute("""
-            INSERT INTO leave_requests (user_id, leave_type, start_date, end_date, reason)
-            VALUES (%s, %s, %s, %s, %s)
-        """, (user_id, leave_type, start_dt, end_dt, reason))
+            INSERT INTO leave_requests (user_id, leave_type, start_date, end_date, reason, leave_duration, half_day_session)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """, (user_id, leave_type, start_dt, end_dt, reason, leave_duration, half_day_session))
         conn.commit()
 
         # Build response with balance info
@@ -2979,7 +2990,8 @@ def get_leave_requests():
         
         cursor.execute("""
             SELECT lr.leave_request_id, lr.user_id, u.employee_name, u.username, lr.leave_type,
-                   lr.start_date, lr.end_date, lr.reason, lr.status, lr.created_at as request_date
+                   lr.start_date, lr.end_date, lr.reason, lr.status, lr.created_at as request_date,
+                   lr.leave_duration, lr.half_day_session
             FROM leave_requests lr
             JOIN users u ON lr.user_id = u.user_id
             ORDER BY lr.created_at DESC
@@ -3001,7 +3013,9 @@ def get_leave_requests():
             'end_date': req[6],
             'reason': req[7],
             'status': req[8],
-            'request_date': req[9]
+            'request_date': req[9],
+            'leave_duration': req[10],
+            'half_day_session': req[11]
         } for req in pending]
         
         return jsonify({
