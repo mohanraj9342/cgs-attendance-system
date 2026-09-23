@@ -1006,13 +1006,19 @@ async function loadMyRequests() {
     if (res && res.success) {
       const leaves = res.data.data || res.data || [];
       if (Array.isArray(leaves) && leaves.length > 0) {
-        leaveBody.innerHTML = leaves.map(l => `<tr>
-          <td><span class="badge badge-info">${l.leave_type || 'Leave'}</span></td>
+        leaveBody.innerHTML = leaves.map(l => {
+          let durationTag = '';
+          if (l.leave_duration === 'half_day') {
+              durationTag = `<br><span style="font-size:0.75rem; color:#888;">Half Day (${l.half_day_session === 'morning' ? 'Morning' : 'Afternoon'})</span>`;
+          }
+          return `<tr>
+          <td><span class="badge badge-info">${l.leave_type || 'Leave'}</span>${durationTag}</td>
           <td>${l.start_date || ''}</td>
           <td>${l.end_date || ''}</td>
           <td style="font-size:0.85rem">${l.reason || '--'}</td>
           <td>${getStatusBadge(l.status)}</td>
-        </tr>`).join('');
+        </tr>`;
+        }).join('');
       } else {
         leaveBody.innerHTML = '<tr><td colspan="5" class="table-empty">No leave requests</td></tr>';
       }

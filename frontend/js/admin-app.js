@@ -998,9 +998,14 @@ function renderLeaves(list) {
     tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No leave requests</td></tr>';
     return;
   }
-  tbody.innerHTML = list.map(l => `<tr>
+  tbody.innerHTML = list.map(l => {
+    let durationTag = '';
+    if (l.leave_duration === 'half_day') {
+        durationTag = `<br><span style="font-size:0.75rem; color:#888;">Half Day (${l.half_day_session === 'morning' ? 'Morning' : 'Afternoon'})</span>`;
+    }
+    return `<tr>
     <td>${l.employee_name || 'Unknown'}</td>
-    <td><span class="badge badge-info">${l.leave_type || 'Leave'}</span></td>
+    <td><span class="badge badge-info">${l.leave_type || 'Leave'}</span>${durationTag}</td>
     <td>${l.start_date || ''}</td>
     <td>${l.end_date || ''}</td>
     <td style="max-width:200px;font-size:0.85rem">${l.reason || '--'}</td>
@@ -1011,7 +1016,8 @@ function renderLeaves(list) {
         <button class="btn btn-sm btn-danger" onclick="reviewLeave(${l.leave_request_id || l.leave_id}, 'rejected')">Reject</button>
       </div>` : '--'}
     </td>
-  </tr>`).join('');
+  </tr>`;
+  }).join('');
 }
 
 function filterLeaves(status) {
