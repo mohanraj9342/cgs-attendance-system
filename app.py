@@ -823,9 +823,10 @@ def get_employees():
         cursor = conn.cursor()
         try:
             cursor.execute("""
-                SELECT user_id, username, employee_name, employee_name as name, email, role, phone, department, work_mode, work_from_time, work_to_time, created_at
+                SELECT user_id, username, employee_name, employee_name as name, email, role, phone, department, work_mode, work_from_time, work_to_time, created_at,
+                       COALESCE(is_active, TRUE) as is_active
                 FROM users 
-                WHERE role IN ('employee', 'parttime') 
+                WHERE role IN ('employee', 'parttime') AND COALESCE(is_active, TRUE) = TRUE
                 ORDER BY user_id ASC
             """)
             employees = cursor.fetchall()
@@ -836,7 +837,7 @@ def get_employees():
             cursor.execute("""
                 SELECT user_id, username, employee_name, employee_name as name, email, role, phone, department, work_mode, created_at
                 FROM users 
-                WHERE role IN ('employee', 'parttime') 
+                WHERE role IN ('employee', 'parttime') AND COALESCE(is_active, TRUE) = TRUE
                 ORDER BY user_id ASC
             """)
             employees = cursor.fetchall()
@@ -945,34 +946,126 @@ def create_employee():
 @app.route('/api/admin/employees/<user_id>', methods=['DELETE'])
 @admin_required
 def delete_employee(user_id):
-    """Delete an employee"""
+    """Soft-delete an employee (marks as inactive, preserves all attendance records)."""
+    conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
         
-        # Get employee name before deletion
-        cursor.execute("SELECT employee_name FROM users WHERE user_id = %s AND role IN ('employee', 'parttime')", (user_id,))
+        # Get employee info before deactivating
+        cursor.execute(
+            "SELECT employee_name FROM users WHERE user_id = %s AND role IN ('employee', 'parttime')",
+            (user_id,)
+        )
         employee = cursor.fetchone()
         
         if not employee:
-            conn.close()
             return jsonify({'success': False, 'message': 'Employee not found!'}), 404
         
-        # Delete employee's attendance records first (foreign key constraint)
-        cursor.execute("DELETE FROM attendance WHERE user_id = %s", (user_id,))
-        
-        # Delete employee
-        cursor.execute("DELETE FROM users WHERE user_id = %s AND role IN ('employee', 'parttime')", (user_id,))
+        # Soft-delete: mark as inactive instead of deleting.
+        # This preserves all attendance, leave, and other historical records.
+        cursor.execute(
+            "UPDATE users SET is_active = FALSE, updated_at = NOW() WHERE user_id = %s AND role IN ('employee', 'parttime')",
+            (user_id,)
+        )
         
         conn.commit()
-        conn.close()
         
         employee_name = employee[0] if isinstance(employee, tuple) else employee.get('employee_name', 'Unknown')
-        return jsonify({'success': True, 'message': f'Employee {employee_name} deleted successfully!'}), 200
+        logger.info(f"[Soft Delete] Employee '{employee_name}' (ID: {user_id}) deactivated. Attendance records preserved.")
+        return jsonify({
+            'success': True,
+            'message': f'Employee {employee_name} has been removed. Their attendance history is preserved and can be accessed by an admin.'
+        }), 200
         
     except Exception as e:
         logger.error(f"Delete employee error: {e}")
-        return jsonify({'success': False, 'message': f'Error deleting employee: {str(e)}'}), 500
+        if conn:
+            try:
+                conn.rollback()
+            except:
+                pass
+        return jsonify({'success': False, 'message': f'Error removing employee: {str(e)}'}), 500
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except:
+                pass
+
+@app.route('/api/admin/employees/<user_id>/restore', methods=['POST'])
+@admin_required
+def restore_employee(user_id):
+    """Restore a soft-deleted (inactive) employee back to active status."""
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        
+        cursor.execute(
+            "SELECT employee_name FROM users WHERE user_id = %s AND role IN ('employee', 'parttime') AND COALESCE(is_active, TRUE) = FALSE",
+            (user_id,)
+        )
+        employee = cursor.fetchone()
+        
+        if not employee:
+            return jsonify({'success': False, 'message': 'Inactive employee not found!'}), 404
+        
+        cursor.execute(
+            "UPDATE users SET is_active = TRUE, updated_at = NOW() WHERE user_id = %s",
+            (user_id,)
+        )
+        conn.commit()
+        
+        employee_name = employee[0] if isinstance(employee, tuple) else employee.get('employee_name', 'Unknown')
+        logger.info(f"[Restore] Employee '{employee_name}' (ID: {user_id}) reactivated.")
+        return jsonify({'success': True, 'message': f'Employee {employee_name} has been restored successfully!'}), 200
+        
+    except Exception as e:
+        logger.error(f"Restore employee error: {e}")
+        if conn:
+            try:
+                conn.rollback()
+            except:
+                pass
+        return jsonify({'success': False, 'message': f'Error restoring employee: {str(e)}'}), 500
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except:
+                pass
+
+@app.route('/api/admin/employees/inactive', methods=['GET'])
+@admin_required
+def get_inactive_employees():
+    """Get all inactive (soft-deleted) employees and their attendance summary."""
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT u.user_id, u.username, u.employee_name, u.department, u.role, u.updated_at as deactivated_at,
+                   COUNT(a.attendance_id) as total_attendance_records,
+                   MIN(a.date) as first_attendance,
+                   MAX(a.date) as last_attendance
+            FROM users u
+            LEFT JOIN attendance a ON u.user_id = a.user_id
+            WHERE u.role IN ('employee', 'parttime') AND COALESCE(u.is_active, TRUE) = FALSE
+            GROUP BY u.user_id, u.username, u.employee_name, u.department, u.role, u.updated_at
+            ORDER BY u.updated_at DESC
+        """)
+        inactive_employees = cursor.fetchall()
+        return jsonify({'success': True, 'data': inactive_employees}), 200
+    except Exception as e:
+        logger.error(f"Get inactive employees error: {e}")
+        return jsonify({'success': False, 'message': f'Error: {str(e)}'}), 500
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except:
+                pass
 
 @app.route('/api/admin/employees/<user_id>', methods=['GET'])
 @admin_required
