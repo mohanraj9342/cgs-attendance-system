@@ -213,6 +213,25 @@ limiter = Limiter(
     storage_uri="memory://",
 )
 
+# ✅ Keepalive & Health Check Endpoint
+@app.route('/api/ping', methods=['GET'])
+@limiter.exempt
+def ping():
+    """Simple endpoint to verify server is running and keep Supabase alive."""
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT 1")
+        return jsonify({'status': 'ok', 'message': 'Pong! DB is active.'}), 200
+    except Exception as e:
+        logger.error(f"Keepalive ping failed: {e}")
+        return jsonify({'status': 'error', 'message': 'DB connection failed'}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
 # ✅ Custom Jinja2 filter to handle timedelta objects
 @app.template_filter('time_format')
 def time_format(time_obj, format='%H:%M:%S'):

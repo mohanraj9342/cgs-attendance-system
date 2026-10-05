@@ -1,0 +1,34 @@
+name: Supabase Keepalive & Health Check
+
+on:
+  schedule:
+    # Runs twice every day at 06:00 and 18:00 UTC
+    - cron: '0 6,18 * * *'
+  workflow_dispatch: # Allows manual trigger from GitHub Actions tab
+
+jobs:
+  keepalive:
+    name: Ping Existing Safe Endpoint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Read-Only Keepalive Ping
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "::error::APP_URL secret is not configured in GitHub repository secrets!"
+            exit 1
+          fi
+
+          # Strip trailing slash if present
+          BASE_URL="${APP_URL%/}"
+
+          # Call existing safe read-only endpoint (retries handle potential free-tier backend cold starts)
+          STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 --retry 2 --retry-delay 5 "$BASE_URL/api/ping")
+
+          if [ "$STATUS_CODE" -ge 200 ] && [ "$STATUS_CODE" -lt 300 ]; then
+            echo "Keepalive check succeeded: HTTP $STATUS_CODE (Supabase activity registered)"
+          else
+            echo "::error::Keepalive check failed with HTTP status: $STATUS_CODE"
+            exit 1
+          fi
