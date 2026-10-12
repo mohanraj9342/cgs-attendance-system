@@ -1688,6 +1688,388 @@ def get_monthly_report():
         logger.error(f"Monthly report error: {e}")
         return jsonify({'success': False, 'message': f'Error generating monthly report: {str(e)}'}), 500
 
+# ====================== MONTHLY ATTENDANCE XLSX EXPORT ======================
+
+@app.route('/api/admin/monthly-report/export', methods=['GET'])
+@admin_required
+def export_monthly_attendance_xlsx():
+    """
+    Export a continuous monthly attendance report for ALL employees into a single XLSX sheet.
+
+    Query parameters (all optional):
+      - from_month  : Start month in YYYY-MM format (default: January of current year)
+      - to_month    : End   month in YYYY-MM format (default: current month)
+
+    The sheet columns are:
+      Employee Name | Username | Department | Month | Working Days |
+      Present | Approved Leave | Absent | Attendance % | Absent Dates | Leave Dates
+    """
+    try:
+        import io
+        import openpyxl
+        from openpyxl.styles import (
+            PatternFill, Font, Alignment, Border, Side, GradientFill
+        )
+        from openpyxl.utils import get_column_letter
+        from flask import send_file
+
+        today = date.today()
+
+        # ---- Parse date range ----
+        from_month_str = request.args.get('from_month', f"{today.year}-01")
+        to_month_str   = request.args.get('to_month',   today.strftime('%Y-%m'))
+
+        try:
+            from_year,  from_month = int(from_month_str.split('-')[0]), int(from_month_str.split('-')[1])
+            to_year,    to_month   = int(to_month_str.split('-')[0]),   int(to_month_str.split('-')[1])
+        except (ValueError, IndexError):
+            return jsonify({'success': False, 'message': 'Invalid month format. Use YYYY-MM'}), 400
+
+        from_date = date(from_year, from_month, 1)
+        to_last   = date(to_year, to_month, calendar.monthrange(to_year, to_month)[1])
+        if to_last > today:
+            to_last = today
+
+        if from_date > today:
+            return jsonify({'success': False, 'message': 'from_month is in the future'}), 400
+
+        # Build ordered list of (year, month) tuples
+        months_list = []
+        y, m = from_year, from_month
+        while (y, m) <= (to_year, to_month):
+            months_list.append((y, m))
+            m += 1
+            if m > 12:
+                m = 1
+                y += 1
+
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        # ---- Fetch holidays for the full range ----
+        cursor.execute("""
+            SELECT holiday_date FROM holidays
+            WHERE holiday_date BETWEEN %s AND %s
+        """, (from_date, to_last))
+        holiday_dates = set()
+        for h in cursor.fetchall():
+            hd = h['holiday_date'] if isinstance(h, dict) else h[0]
+            if isinstance(hd, str):
+                hd = datetime.strptime(hd, '%Y-%m-%d').date()
+            elif isinstance(hd, datetime):
+                hd = hd.date()
+            holiday_dates.add(hd)
+
+        # ---- Fetch all employees ----
+        cursor.execute("""
+            SELECT user_id, employee_name, username, department, created_at
+            FROM users
+            WHERE role IN ('employee', 'parttime')
+              AND (deleted_at IS NULL OR deleted_at > %s)
+            ORDER BY employee_name ASC
+        """, (from_date,))
+        employees = cursor.fetchall()
+
+        # ---- Fetch ALL attendance in range ----
+        cursor.execute("""
+            SELECT user_id, date
+            FROM attendance
+            WHERE date BETWEEN %s AND %s AND check_in_time IS NOT NULL
+        """, (from_date, to_last))
+        attendance_map = {}   # uid -> set of dates
+        for row in cursor.fetchall():
+            uid = row['user_id'] if isinstance(row, dict) else row[0]
+            d   = row['date']    if isinstance(row, dict) else row[1]
+            if isinstance(d, str):
+                d = datetime.strptime(d, '%Y-%m-%d').date()
+            elif isinstance(d, datetime):
+                d = d.date()
+            attendance_map.setdefault(uid, set()).add(d)
+
+        # ---- Fetch ALL approved leaves in range ----
+        cursor.execute("""
+            SELECT user_id, start_date, end_date
+            FROM leave_requests
+            WHERE status IN ('approved', 'Approved')
+              AND start_date <= %s AND end_date >= %s
+        """, (to_last, from_date))
+        leave_map = {}  # uid -> set of working dates on leave
+        for row in cursor.fetchall():
+            uid = row['user_id']    if isinstance(row, dict) else row[0]
+            sd  = row['start_date'] if isinstance(row, dict) else row[1]
+            ed  = row['end_date']   if isinstance(row, dict) else row[2]
+            for raw, attr in [(sd, 'sd'), (ed, 'ed')]:
+                if isinstance(raw, str):
+                    raw = datetime.strptime(raw, '%Y-%m-%d').date()
+                elif isinstance(raw, datetime):
+                    raw = raw.date()
+                if attr == 'sd':
+                    sd = raw
+                else:
+                    ed = raw
+            sd = max(sd, from_date)
+            ed = min(ed, to_last)
+            ld = sd
+            while ld <= ed:
+                if ld.weekday() != 6 and not (ld.weekday() == 5 and 22 <= ld.day <= 28) and ld not in holiday_dates:
+                    leave_map.setdefault(uid, set()).add(ld)
+                ld += timedelta(days=1)
+
+        conn.close()
+
+        # ---- Build rows ----
+        rows = []
+        for emp in employees:
+            uid           = emp['user_id']       if isinstance(emp, dict) else emp[0]
+            name          = emp['employee_name'] if isinstance(emp, dict) else emp[1]
+            uname         = emp['username']      if isinstance(emp, dict) else emp[2]
+            dept          = (emp['department']   if isinstance(emp, dict) else emp[3]) or 'General'
+            created_raw   = emp['created_at']    if isinstance(emp, dict) else emp[4]
+
+            # Resolve join date
+            join_date = date(from_year, from_month, 1)
+            if created_raw:
+                if isinstance(created_raw, str):
+                    try:
+                        join_date = datetime.strptime(created_raw.split('T')[0].split(' ')[0], '%Y-%m-%d').date()
+                    except (ValueError, IndexError):
+                        pass
+                elif isinstance(created_raw, datetime):
+                    join_date = created_raw.date()
+                elif isinstance(created_raw, date):
+                    join_date = created_raw
+
+            present_dates = attendance_map.get(uid, set())
+            leave_dates   = leave_map.get(uid, set())
+
+            for (yr, mo) in months_list:
+                m_first = date(yr, mo, 1)
+                m_last  = date(yr, mo, calendar.monthrange(yr, mo)[1])
+                if m_last > today:
+                    m_last = today
+                if m_first > today:
+                    continue  # future month, skip
+
+                emp_start = max(m_first, join_date)
+                if emp_start > m_last:
+                    continue  # employee hadn't joined yet
+
+                # Working days in the month (from emp effective start)
+                working_days = 0
+                absent_dates = []
+                d = emp_start
+                while d <= m_last:
+                    is_sunday    = d.weekday() == 6
+                    is_4th_sat   = d.weekday() == 5 and 22 <= d.day <= 28
+                    is_holiday   = d in holiday_dates
+                    if not is_sunday and not is_4th_sat and not is_holiday:
+                        working_days += 1
+                        if d not in present_dates and d not in leave_dates:
+                            absent_dates.append(d.strftime('%d-%b'))
+                    d += timedelta(days=1)
+
+                month_present     = len([dd for dd in present_dates if dd.year == yr and dd.month == mo])
+                month_leave       = len([dd for dd in leave_dates   if dd.year == yr and dd.month == mo])
+                month_absent      = len(absent_dates)
+                attendance_pct    = round((month_present / working_days * 100), 1) if working_days > 0 else 0.0
+                month_leave_dates = ', '.join(sorted(
+                    dd.strftime('%d-%b') for dd in leave_dates if dd.year == yr and dd.month == mo
+                ))
+
+                rows.append({
+                    'employee_name':  name,
+                    'username':       uname,
+                    'department':     dept,
+                    'month':          f"{yr}-{mo:02d}",
+                    'working_days':   working_days,
+                    'present':        month_present,
+                    'approved_leave': month_leave,
+                    'absent':         month_absent,
+                    'attendance_pct': attendance_pct,
+                    'absent_dates':   ', '.join(absent_dates),
+                    'leave_dates':    month_leave_dates,
+                })
+
+        # ---- Build XLSX ----
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Monthly Attendance Report"
+        ws.sheet_view.showGridLines = True
+
+        # --- Colour palette ---
+        HEADER_BG    = "1F3A5F"   # Deep navy
+        HEADER_FG    = "FFFFFF"
+        SUBHDR_BG    = "2E86AB"   # Accent blue
+        SUBHDR_FG    = "FFFFFF"
+        ALT_ROW_BG   = "EBF4FA"   # Very light blue
+        GOOD_FILL    = "D4EDDA"   # Green tint  (≥90 %)
+        WARN_FILL    = "FFF3CD"   # Amber tint  (70–89 %)
+        BAD_FILL     = "F8D7DA"   # Red tint    (<70 %)
+        BORDER_COLOR = "BFCCD6"
+
+        thin_border = Border(
+            left   = Side(style='thin', color=BORDER_COLOR),
+            right  = Side(style='thin', color=BORDER_COLOR),
+            top    = Side(style='thin', color=BORDER_COLOR),
+            bottom = Side(style='thin', color=BORDER_COLOR),
+        )
+
+        def make_fill(hex_color):
+            return PatternFill(start_color=hex_color, end_color=hex_color, fill_type='solid')
+
+        # ---- Title row ----
+        title_text = (
+            f"CGS Attendance — Monthly Report  "
+            f"({from_month_str}  to  {to_month_str})"
+        )
+        ws.merge_cells('A1:K1')
+        title_cell = ws['A1']
+        title_cell.value     = title_text
+        title_cell.font      = Font(bold=True, size=15, color=HEADER_FG, name='Calibri')
+        title_cell.fill      = make_fill(HEADER_BG)
+        title_cell.alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[1].height = 32
+
+        # ---- Sub-header: generated timestamp ----
+        ws.merge_cells('A2:K2')
+        gen_cell = ws['A2']
+        gen_cell.value     = f"Generated: {datetime.now(ZoneInfo('Asia/Kolkata')).strftime('%d %b %Y, %I:%M %p IST')}"
+        gen_cell.font      = Font(italic=True, size=10, color="555555", name='Calibri')
+        gen_cell.fill      = make_fill("F0F6FC")
+        gen_cell.alignment = Alignment(horizontal='right', vertical='center')
+        ws.row_dimensions[2].height = 18
+
+        # ---- Column headers ----
+        headers = [
+            "Employee Name", "Username", "Department", "Month",
+            "Working Days", "Days Present", "Approved Leave", "Days Absent",
+            "Attendance %", "Absent Dates", "Leave Dates"
+        ]
+        COL_WIDTHS = [24, 16, 18, 12, 13, 13, 15, 13, 13, 40, 40]
+
+        header_row = 3
+        for col_idx, (hdr, width) in enumerate(zip(headers, COL_WIDTHS), start=1):
+            cell = ws.cell(row=header_row, column=col_idx, value=hdr)
+            cell.font      = Font(bold=True, size=11, color=SUBHDR_FG, name='Calibri')
+            cell.fill      = make_fill(SUBHDR_BG)
+            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+            cell.border    = thin_border
+            ws.column_dimensions[get_column_letter(col_idx)].width = width
+        ws.row_dimensions[header_row].height = 30
+
+        # Freeze panes: keep header + first 3 cols visible while scrolling
+        ws.freeze_panes = ws['D4']
+
+        # ---- Data rows ----
+        prev_employee = None
+        for row_idx, row in enumerate(rows, start=header_row + 1):
+            is_alt = (row_idx % 2 == 0)
+
+            # Per-column values
+            values = [
+                row['employee_name'],
+                row['username'],
+                row['department'],
+                row['month'],
+                row['working_days'],
+                row['present'],
+                row['approved_leave'],
+                row['absent'],
+                row['attendance_pct'],
+                row['absent_dates'],
+                row['leave_dates'],
+            ]
+
+            for col_idx, val in enumerate(values, start=1):
+                cell = ws.cell(row=row_idx, column=col_idx, value=val)
+                cell.border    = thin_border
+                cell.font      = Font(size=10, name='Calibri')
+                cell.alignment = Alignment(
+                    horizontal='center' if col_idx > 3 else 'left',
+                    vertical='center',
+                    wrap_text=(col_idx in (10, 11))
+                )
+
+                # Background fill
+                base_fill = ALT_ROW_BG if is_alt else "FFFFFF"
+
+                # Attendance % column: colour-code the entire row
+                if col_idx == 9:
+                    pct = val or 0
+                    if pct >= 90:
+                        cell.fill = make_fill(GOOD_FILL)
+                    elif pct >= 70:
+                        cell.fill = make_fill(WARN_FILL)
+                    else:
+                        cell.fill = make_fill(BAD_FILL)
+                    cell.font = Font(bold=True, size=10, name='Calibri')
+                else:
+                    cell.fill = make_fill(base_fill)
+
+            ws.row_dimensions[row_idx].height = 18
+
+        # ---- Summary section (appended after data) ----
+        if rows:
+            summary_start = header_row + len(rows) + 2
+            ws.merge_cells(
+                start_row=summary_start, start_column=1,
+                end_row=summary_start, end_column=11
+            )
+            s_cell = ws.cell(row=summary_start, column=1, value="─── OVERALL SUMMARY ───")
+            s_cell.font      = Font(bold=True, size=11, color=HEADER_FG, name='Calibri')
+            s_cell.fill      = make_fill(HEADER_BG)
+            s_cell.alignment = Alignment(horizontal='center', vertical='center')
+            ws.row_dimensions[summary_start].height = 22
+
+            # Summaries: unique employees, months covered, total present days, avg attendance %
+            total_present    = sum(r['present']        for r in rows)
+            total_absent     = sum(r['absent']         for r in rows)
+            total_leave      = sum(r['approved_leave'] for r in rows)
+            total_working    = sum(r['working_days']   for r in rows)
+            avg_attendance   = round(total_present / total_working * 100, 1) if total_working else 0
+            unique_employees = len({r['username'] for r in rows})
+            months_covered   = len(months_list)
+
+            summary_data = [
+                ("Total Employees",      unique_employees),
+                ("Months Covered",        months_covered),
+                ("Total Present Days",    total_present),
+                ("Total Absent Days",     total_absent),
+                ("Total Leave Days",      total_leave),
+                ("Overall Attendance %",  f"{avg_attendance}%"),
+            ]
+            for offset, (label, value) in enumerate(summary_data):
+                r = summary_start + 1 + offset
+                lc = ws.cell(row=r, column=1, value=label)
+                lc.font      = Font(bold=True, size=10, name='Calibri')
+                lc.fill      = make_fill("EBF4FA")
+                lc.border    = thin_border
+                lc.alignment = Alignment(horizontal='left', vertical='center')
+
+                vc = ws.cell(row=r, column=2, value=value)
+                vc.font      = Font(size=10, name='Calibri')
+                vc.fill      = make_fill("FFFFFF")
+                vc.border    = thin_border
+                vc.alignment = Alignment(horizontal='center', vertical='center')
+                ws.row_dimensions[r].height = 18
+
+        # ---- Stream response ----
+        output = io.BytesIO()
+        wb.save(output)
+        output.seek(0)
+
+        filename = f"CGS_Attendance_{from_month_str}_to_{to_month_str}.xlsx"
+        return send_file(
+            output,
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            as_attachment=True,
+            download_name=filename
+        )
+
+    except Exception as e:
+        logger.error(f"[XLSX Export] Error: {e}", exc_info=True)
+        return jsonify({'success': False, 'message': f'Export failed: {str(e)}'}), 500
+
 @app.route('/api/admin/settings', methods=['GET'])
 @admin_required
 def get_admin_settings():
