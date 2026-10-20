@@ -3,14 +3,33 @@
  */
 
 // Modal Helpers
+let isModalPhotoFlipped = false;
+
 function openModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.add('active');
+  if (id === 'photoViewerModal') {
+    isModalPhotoFlipped = false;
+    const img = document.getElementById('photoViewerImage');
+    if (img) img.style.transform = 'none';
+  }
 }
 
 function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.remove('active');
+  if (id === 'photoViewerModal') {
+    isModalPhotoFlipped = false;
+    const img = document.getElementById('photoViewerImage');
+    if (img) img.style.transform = 'none';
+  }
+}
+
+function toggleModalPhotoFlip() {
+  const img = document.getElementById('photoViewerImage');
+  if (!img) return;
+  isModalPhotoFlipped = !isModalPhotoFlipped;
+  img.style.transform = isModalPhotoFlipped ? 'scaleX(-1)' : 'none';
 }
 
 // Helper to check if string is raw coordinates or invalid placeholder

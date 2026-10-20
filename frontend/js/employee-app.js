@@ -326,6 +326,8 @@ async function loadAttendanceStatus() {
 }
 
 // ==================== CAMERA FUNCTIONS ====================
+let isCameraMirrored = true;
+
 function showCameraUI() {
   const container = document.getElementById('cameraContainer');
   if (container) {
@@ -340,6 +342,13 @@ function hideCameraUI() {
   stopCamera();
 }
 
+function toggleCameraMirror() {
+  isCameraMirrored = !isCameraMirrored;
+  const video = document.getElementById('cameraVideo');
+  if (video) video.style.transform = isCameraMirrored ? 'scaleX(-1)' : 'none';
+  toast(isCameraMirrored ? 'Camera preview mirrored' : 'Camera preview unmirrored', 'info');
+}
+
 async function startCamera() {
   try {
     const video = document.getElementById('cameraVideo');
@@ -350,8 +359,13 @@ async function startCamera() {
     });
     video.srcObject = cameraStream;
     video.style.display = 'block';
+    video.style.transform = isCameraMirrored ? 'scaleX(-1)' : 'none';
+    const flipBtn = document.getElementById('btnToggleCameraMirror');
+    if (flipBtn) flipBtn.style.display = 'block';
     document.getElementById('photoPreview').style.display = 'none';
     document.getElementById('btnCapturePhoto').style.display = '';
+    const btnFlip = document.getElementById('btnFlipPhoto');
+    if (btnFlip) btnFlip.style.display = 'none';
     document.getElementById('btnRetakePhoto').style.display = 'none';
   } catch (err) {
     toast('Camera access denied. Please allow camera permission.', 'error');
@@ -376,7 +390,16 @@ function capturePhoto() {
   const size = Math.min(vw, vh);
   const sx = (vw - size) / 2;
   const sy = (vh - size) / 2;
-  ctx.drawImage(video, sx, sy, size, size, 0, 0, 480, 480);
+  
+  if (isCameraMirrored) {
+    ctx.save();
+    ctx.translate(480, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, sx, sy, size, size, 0, 0, 480, 480);
+    ctx.restore();
+  } else {
+    ctx.drawImage(video, sx, sy, size, size, 0, 0, 480, 480);
+  }
   
   // Convert to compressed JPEG base64
   capturedPhotoBase64 = canvas.toDataURL('image/jpeg', 0.6);
@@ -385,24 +408,53 @@ function capturePhoto() {
   document.getElementById('capturedPhoto').src = capturedPhotoBase64;
   document.getElementById('photoPreview').style.display = 'block';
   document.getElementById('btnCapturePhoto').style.display = 'none';
+  const btnFlip = document.getElementById('btnFlipPhoto');
+  if (btnFlip) btnFlip.style.display = '';
   document.getElementById('btnRetakePhoto').style.display = '';
   document.getElementById('photoRequiredMsg').style.display = 'none';
   
-  // Pause the video
+  // Pause the video and hide flip view button
   video.style.display = 'none';
+  const flipBtn = document.getElementById('btnToggleCameraMirror');
+  if (flipBtn) flipBtn.style.display = 'none';
   
   toast('Photo captured! You can now check in.', 'success');
+}
+
+function flipCapturedPhoto() {
+  if (!capturedPhotoBase64) return;
+  const img = new Image();
+  img.onload = function() {
+    const canvas = document.getElementById('cameraCanvas');
+    if (!canvas) return;
+    canvas.width = 480;
+    canvas.height = 480;
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.translate(480, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, 0, 0, 480, 480);
+    ctx.restore();
+    capturedPhotoBase64 = canvas.toDataURL('image/jpeg', 0.6);
+    document.getElementById('capturedPhoto').src = capturedPhotoBase64;
+    toast('Photo flipped horizontally', 'info');
+  };
+  img.src = capturedPhotoBase64;
 }
 
 function retakePhoto() {
   capturedPhotoBase64 = null;
   document.getElementById('photoPreview').style.display = 'none';
   document.getElementById('btnCapturePhoto').style.display = '';
+  const btnFlip = document.getElementById('btnFlipPhoto');
+  if (btnFlip) btnFlip.style.display = 'none';
   document.getElementById('btnRetakePhoto').style.display = 'none';
   document.getElementById('photoRequiredMsg').style.display = '';
   
   const video = document.getElementById('cameraVideo');
   if (video) video.style.display = 'block';
+  const flipBtn = document.getElementById('btnToggleCameraMirror');
+  if (flipBtn) flipBtn.style.display = 'block';
   startCamera();
 }
 
@@ -412,9 +464,15 @@ function stopCamera() {
     cameraStream = null;
   }
   capturedPhotoBase64 = null;
+  const btnFlip = document.getElementById('btnFlipPhoto');
+  if (btnFlip) btnFlip.style.display = 'none';
+  const flipBtn = document.getElementById('btnToggleCameraMirror');
+  if (flipBtn) flipBtn.style.display = 'none';
 }
 
 // ==================== CHECKOUT CAMERA FUNCTIONS ====================
+let isCheckoutCameraMirrored = true;
+
 function showCheckoutCameraUI() {
   const container = document.getElementById('checkoutCameraContainer');
   if (container) {
@@ -429,6 +487,13 @@ function hideCheckoutCameraUI() {
   stopCheckoutCamera();
 }
 
+function toggleCheckoutCameraMirror() {
+  isCheckoutCameraMirrored = !isCheckoutCameraMirrored;
+  const video = document.getElementById('checkoutCameraVideo');
+  if (video) video.style.transform = isCheckoutCameraMirrored ? 'scaleX(-1)' : 'none';
+  toast(isCheckoutCameraMirrored ? 'Checkout camera preview mirrored' : 'Checkout camera preview unmirrored', 'info');
+}
+
 async function startCheckoutCamera() {
   try {
     const video = document.getElementById('checkoutCameraVideo');
@@ -439,8 +504,13 @@ async function startCheckoutCamera() {
     });
     video.srcObject = checkoutCameraStream;
     video.style.display = 'block';
+    video.style.transform = isCheckoutCameraMirrored ? 'scaleX(-1)' : 'none';
+    const flipBtn = document.getElementById('btnToggleCheckoutCameraMirror');
+    if (flipBtn) flipBtn.style.display = 'block';
     document.getElementById('checkoutPhotoPreview').style.display = 'none';
     document.getElementById('btnCheckoutCapturePhoto').style.display = '';
+    const btnFlip = document.getElementById('btnCheckoutFlipPhoto');
+    if (btnFlip) btnFlip.style.display = 'none';
     document.getElementById('btnCheckoutRetakePhoto').style.display = 'none';
   } catch (err) {
     toast('Camera access denied. Please allow camera permission.', 'error');
@@ -463,7 +533,16 @@ function captureCheckoutPhoto() {
   const size = Math.min(vw, vh);
   const sx = (vw - size) / 2;
   const sy = (vh - size) / 2;
-  ctx.drawImage(video, sx, sy, size, size, 0, 0, 480, 480);
+  
+  if (isCheckoutCameraMirrored) {
+    ctx.save();
+    ctx.translate(480, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, sx, sy, size, size, 0, 0, 480, 480);
+    ctx.restore();
+  } else {
+    ctx.drawImage(video, sx, sy, size, size, 0, 0, 480, 480);
+  }
   
   capturedCheckoutPhotoBase64 = canvas.toDataURL('image/jpeg', 0.7);
   
@@ -471,24 +550,53 @@ function captureCheckoutPhoto() {
   document.getElementById('checkoutCapturedPhoto').src = capturedCheckoutPhotoBase64;
   document.getElementById('checkoutPhotoPreview').style.display = '';
   document.getElementById('btnCheckoutCapturePhoto').style.display = 'none';
+  const btnFlip = document.getElementById('btnCheckoutFlipPhoto');
+  if (btnFlip) btnFlip.style.display = '';
   document.getElementById('btnCheckoutRetakePhoto').style.display = '';
   document.getElementById('checkoutPhotoRequiredMsg').style.display = 'none';
   
-  // Hide video
+  // Hide video and flip button
   video.style.display = 'none';
+  const flipBtn = document.getElementById('btnToggleCheckoutCameraMirror');
+  if (flipBtn) flipBtn.style.display = 'none';
   
   toast('Photo captured! You can now check out.', 'success');
+}
+
+function flipCheckoutPhoto() {
+  if (!capturedCheckoutPhotoBase64) return;
+  const img = new Image();
+  img.onload = function() {
+    const canvas = document.getElementById('checkoutCameraCanvas');
+    if (!canvas) return;
+    canvas.width = 480;
+    canvas.height = 480;
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.translate(480, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, 0, 0, 480, 480);
+    ctx.restore();
+    capturedCheckoutPhotoBase64 = canvas.toDataURL('image/jpeg', 0.7);
+    document.getElementById('checkoutCapturedPhoto').src = capturedCheckoutPhotoBase64;
+    toast('Photo flipped horizontally', 'info');
+  };
+  img.src = capturedCheckoutPhotoBase64;
 }
 
 function retakeCheckoutPhoto() {
   capturedCheckoutPhotoBase64 = null;
   document.getElementById('checkoutPhotoPreview').style.display = 'none';
   document.getElementById('btnCheckoutCapturePhoto').style.display = '';
+  const btnFlip = document.getElementById('btnCheckoutFlipPhoto');
+  if (btnFlip) btnFlip.style.display = 'none';
   document.getElementById('btnCheckoutRetakePhoto').style.display = 'none';
   document.getElementById('checkoutPhotoRequiredMsg').style.display = '';
   
   const video = document.getElementById('checkoutCameraVideo');
   if (video) video.style.display = 'block';
+  const flipBtn = document.getElementById('btnToggleCheckoutCameraMirror');
+  if (flipBtn) flipBtn.style.display = 'block';
   startCheckoutCamera();
 }
 
@@ -498,6 +606,10 @@ function stopCheckoutCamera() {
     checkoutCameraStream = null;
   }
   capturedCheckoutPhotoBase64 = null;
+  const btnFlip = document.getElementById('btnCheckoutFlipPhoto');
+  if (btnFlip) btnFlip.style.display = 'none';
+  const flipBtn = document.getElementById('btnToggleCheckoutCameraMirror');
+  if (flipBtn) flipBtn.style.display = 'none';
 }
 
 async function performCheckIn() {
