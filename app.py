@@ -1656,11 +1656,16 @@ def get_monthly_report():
                 is_sunday = d.weekday() == 6
                 is_4th_saturday = d.weekday() == 5 and 22 <= d.day <= 28
                 is_holiday = d in holiday_dates
-                if not is_sunday and not is_4th_saturday and not is_holiday:
+                is_company_working_day = not is_sunday and not is_4th_saturday and not is_holiday
+                is_present = d in present_dates
+                if is_company_working_day or is_present:
                     emp_working_days += 1
-                    if d not in present_dates and d not in leave_dates:
+                    if not is_present and d not in leave_dates:
                         absent_dates.append(d.strftime('%Y-%m-%d'))
                 d += timedelta(days=1)
+
+            if emp_working_days < len(present_dates):
+                emp_working_days = len(present_dates)
 
             report.append({
                 'user_id': uid,
@@ -1866,15 +1871,19 @@ def export_monthly_attendance_xlsx():
                     is_sunday    = d.weekday() == 6
                     is_4th_sat   = d.weekday() == 5 and 22 <= d.day <= 28
                     is_holiday   = d in holiday_dates
-                    if not is_sunday and not is_4th_sat and not is_holiday:
+                    is_company_working_day = not is_sunday and not is_4th_sat and not is_holiday
+                    is_present   = d in present_dates
+                    if is_company_working_day or is_present:
                         working_days += 1
-                        if d not in present_dates and d not in leave_dates:
+                        if not is_present and d not in leave_dates:
                             absent_dates.append(d.strftime('%d-%b'))
                     d += timedelta(days=1)
 
                 month_present     = len([dd for dd in present_dates if dd.year == yr and dd.month == mo])
                 month_leave       = len([dd for dd in leave_dates   if dd.year == yr and dd.month == mo])
                 month_absent      = len(absent_dates)
+                if working_days < month_present:
+                    working_days = month_present
                 attendance_pct    = round((month_present / working_days * 100), 1) if working_days > 0 else 0.0
                 month_leave_dates = ', '.join(sorted(
                     dd.strftime('%d-%b') for dd in leave_dates if dd.year == yr and dd.month == mo

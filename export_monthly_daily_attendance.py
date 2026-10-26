@@ -353,9 +353,10 @@ def build_monthly_daily_attendance_workbook(
             leave_info = leave_map.get((uid, d))
             wfh_info = wfh_map.get((uid, d))
 
-            # Working day definition
+            # Working day definition: company scheduled working day OR employee attended on this day (e.g. holiday/weekend work)
             is_company_working_day = (not is_sunday and not is_4th_sat and not is_holiday)
-            if not is_before_join and is_company_working_day and not is_future:
+            is_emp_working_day = is_company_working_day or bool(att)
+            if not is_before_join and is_emp_working_day and not is_future:
                 total_working_days += 1
 
             status_text = ""
@@ -493,6 +494,10 @@ def build_monthly_daily_attendance_workbook(
             current_row += 1
 
         # ---- Per-Employee Monthly Summary Bar ----
+        # Safeguard: total working days must be at least total present days
+        if total_working_days < total_present_days:
+            total_working_days = total_present_days
+
         attendance_pct = round((total_present_days / total_working_days * 100), 1) if total_working_days > 0 else 0.0
 
         consolidated_summary.append({
@@ -910,9 +915,17 @@ def export_monthly_daily_attendance_file(output_filepath, year=None, month=None,
         target_month=target_month
     )
 
-    wb.save(output_filepath)
-    print(f"[SUCCESS] Successfully exported complete daily attendance to: {output_filepath}")
-    return output_filepath
+    try:
+        wb.save(output_filepath)
+        print(f"[SUCCESS] Successfully exported complete daily attendance to: {output_filepath}")
+        return output_filepath
+    except PermissionError:
+        base, ext = os.path.splitext(output_filepath)
+        alt_filepath = f"{base}_updated{ext}"
+        print(f"[Notice] '{output_filepath}' is open in Excel. Saving to: {alt_filepath}")
+        wb.save(alt_filepath)
+        print(f"[SUCCESS] Successfully exported complete daily attendance to: {alt_filepath}")
+        return alt_filepath
 
 
 if __name__ == '__main__':

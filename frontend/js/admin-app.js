@@ -1290,11 +1290,11 @@ async function loadMonthlyReport() {
       window.currentMonthlyWorkingDays = workingDays;
 
       if (summaryDiv) {
-        summaryDiv.textContent = `Working days in this period: ${workingDays}`;
+        summaryDiv.textContent = `Scheduled company working days in this period: ${workingDays}`;
       }
 
       if (report.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="table-empty">No data available for this month</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="table-empty">No data available for this month</td></tr>';
         return;
       }
 
@@ -1305,16 +1305,17 @@ async function loadMonthlyReport() {
           </a>
         </td>
         <td>${r.department || 'General'}</td>
+        <td><span class="badge" style="background:#e8f4fd; color:#1f3a5f; font-weight:600;">${r.working_days || workingDays}</span></td>
         <td><span class="badge badge-success">${r.total_present}</span></td>
         <td><span class="badge badge-warning">${r.approved_leave}</span></td>
         <td><span class="badge badge-danger">${r.absent}</span></td>
       </tr>`).join('');
     } else {
       const errMsg = (res && res.data && res.data.message) || 'Failed to load report';
-      tbody.innerHTML = `<tr><td colspan="5" class="table-empty">${errMsg}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="table-empty">${errMsg}</td></tr>`;
     }
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Error loading report</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Error loading report</td></tr>';
   }
 }
 
@@ -1388,15 +1389,16 @@ function downloadMonthlyReportExcel() {
   const workingDays = window.currentMonthlyWorkingDays || 0;
 
   const rows = [
-    [`"Working days in this period: ${workingDays}"`],
+    [`"Scheduled company working days in this period: ${workingDays}"`],
     [], // Empty row for spacing
-    ['Employee Name', 'Department', 'Total Present', 'Approved Leave', 'Absent']
+    ['Employee Name', 'Department', 'Working Days', 'Total Present', 'Approved Leave', 'Absent']
   ];
 
   report.forEach(r => {
     rows.push([
       `"${r.employee_name || ''}"`,
       `"${r.department || 'General'}"`,
+      `"${r.working_days || workingDays}"`,
       `"${r.total_present || 0}"`,
       `"${r.approved_leave || 0}"`,
       `"${r.absent || 0}"`
