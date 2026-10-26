@@ -510,7 +510,7 @@ def build_monthly_daily_attendance_workbook(
             'attendance_pct': attendance_pct
         })
 
-        # Summary Subtotal Row
+        # Summary Subtotal Row (without percentage)
         ws.merge_cells(start_row=current_row, start_column=1, end_row=current_row, end_column=2)
         sum_title = ws.cell(row=current_row, column=1, value=f"📊 {name} Monthly Totals:")
         sum_title.font = Font(bold=True, size=10, color="1F3A5F", name='Calibri')
@@ -521,9 +521,6 @@ def build_monthly_daily_attendance_workbook(
             (4, f"Present: {total_present_days}"),
             (5, f"Leaves: {total_leave_days}"),
             (6, f"Absent: {total_absent_days}"),
-            (7, f"Total Work: {format_minutes_duration(total_minutes_work)}"),
-            (8, "Attendance Rate:"),
-            (9, f"{attendance_pct}%")
         ]
 
         for col_idx, text_val in summary_cells_config:
@@ -531,18 +528,19 @@ def build_monthly_daily_attendance_workbook(
             c.font = Font(bold=True, size=10, name='Calibri')
             c.alignment = Alignment(horizontal='center', vertical='center')
 
-        # Style entire summary row
-        pct_fill_color = "D4EDDA" if attendance_pct >= 90 else ("FFF3CD" if attendance_pct >= 75 else "F8D7DA")
-        pct_font_color = "155724" if attendance_pct >= 90 else ("856404" if attendance_pct >= 75 else "721C24")
+        # Merge Col 7 to 9 for Total Work Duration
+        ws.merge_cells(start_row=current_row, start_column=7, end_row=current_row, end_column=TOTAL_COLS)
+        tot_work_cell = ws.cell(row=current_row, column=7, value=f"Total Work Duration: {format_minutes_duration(total_minutes_work)}")
+        tot_work_cell.font = Font(bold=True, size=10.5, color="1F3A5F", name='Calibri')
+        tot_work_cell.alignment = Alignment(horizontal='center', vertical='center')
 
+        # Style entire summary row with uniform elegant fill
         for c_idx in range(1, TOTAL_COLS + 1):
             cell = ws.cell(row=current_row, column=c_idx)
             cell.border = thin_border
-            if c_idx == 9:
-                cell.fill = make_fill(pct_fill_color)
-                cell.font = Font(bold=True, size=10.5, color=pct_font_color, name='Calibri')
-            else:
-                cell.fill = make_fill(SUMMARY_BG)
+            cell.fill = make_fill(SUMMARY_BG)
+            if not cell.font.color:
+                cell.font = Font(bold=True, size=10, color="1F3A5F", name='Calibri')
 
         ws.row_dimensions[current_row].height = 24
         current_row += 1
@@ -562,38 +560,33 @@ def build_monthly_daily_attendance_workbook(
     ws.row_dimensions[current_row].height = 30
     current_row += 1
 
+    # Headers for consolidated table (Total Work Duration spans cols 8 & 9)
     summary_headers = [
-        "S.No",
-        "Employee Name",
-        "Username",
-        "Department",
-        "Working Days",
-        "Present Days",
-        "Approved Leaves",
-        "Absent Days",
-        "Total Work Hours",
-        "Attendance %"
-    ]
-    # Note: 9 columns map neatly across our 9 main columns:
-    # Col 1: S.No + Name, Col 2: Username, Col 3: Department, Col 4: Working Days, Col 5: Present Days, Col 6: Approved Leaves, Col 7: Absent Days, Col 8: Total Work Hours, Col 9: Attendance %
-    summary_headers_9col = [
-        "S.No",
-        "Employee Name",
-        "Username / Dept",
-        "Working Days",
-        "Present Days",
-        "Approved Leaves",
-        "Absent Days",
-        "Total Work Duration",
-        "Monthly Attendance %"
+        (1, "S.No"),
+        (2, "Employee Name"),
+        (3, "Username / Dept"),
+        (4, "Working Days"),
+        (5, "Present Days"),
+        (6, "Approved Leaves"),
+        (7, "Absent Days"),
     ]
 
-    for col_idx, sh in enumerate(summary_headers_9col, start=1):
+    for col_idx, sh in summary_headers:
         c = ws.cell(row=current_row, column=col_idx, value=sh)
         c.font = Font(bold=True, size=10, color=SUBHDR_FG, name='Calibri')
         c.fill = make_fill(SUBHDR_BG)
         c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
         c.border = thin_border
+
+    # Merge Col 8 & 9 for Total Work Duration header
+    ws.merge_cells(start_row=current_row, start_column=8, end_row=current_row, end_column=9)
+    dur_hdr = ws.cell(row=current_row, column=8, value="Total Work Duration")
+    dur_hdr.font = Font(bold=True, size=10, color=SUBHDR_FG, name='Calibri')
+    dur_hdr.fill = make_fill(SUBHDR_BG)
+    dur_hdr.alignment = Alignment(horizontal='center', vertical='center')
+    dur_hdr.border = thin_border
+    ws.cell(row=current_row, column=9).border = thin_border
+
     ws.row_dimensions[current_row].height = 24
     current_row += 1
 
@@ -614,45 +607,38 @@ def build_monthly_daily_attendance_workbook(
         is_alt = (current_row % 2 == 0)
         base_fill = ALT_ROW_BG if is_alt else WHITE_BG
 
-        s_vals = [
-            s['index'],
-            s['name'],
-            f"{s['username']} ({s['dept']})",
-            s['working_days'],
-            s['present_days'],
-            s['leave_days'],
-            s['absent_days'],
-            format_minutes_duration(s['total_minutes']),
-            f"{s['attendance_pct']}%"
+        row_data = [
+            (1, s['index'], 'center'),
+            (2, s['name'], 'left'),
+            (3, f"{s['username']} ({s['dept']})", 'left'),
+            (4, s['working_days'], 'center'),
+            (5, s['present_days'], 'center'),
+            (6, s['leave_days'], 'center'),
+            (7, s['absent_days'], 'center'),
         ]
 
-        for col_idx, val in enumerate(s_vals, start=1):
+        for col_idx, val, align in row_data:
             c = ws.cell(row=current_row, column=col_idx, value=val)
             c.border = thin_border
             c.font = Font(size=9.5, name='Calibri')
             c.fill = make_fill(base_fill)
+            c.alignment = Alignment(horizontal=align, vertical='center')
 
-            if col_idx in (1, 4, 5, 6, 7, 8, 9):
-                c.alignment = Alignment(horizontal='center', vertical='center')
-            else:
-                c.alignment = Alignment(horizontal='left', vertical='center')
-
-            # Color code attendance percentage
-            if col_idx == 9:
-                pct = s['attendance_pct']
-                p_fill = "D4EDDA" if pct >= 90 else ("FFF3CD" if pct >= 75 else "F8D7DA")
-                p_font = "155724" if pct >= 90 else ("856404" if pct >= 75 else "721C24")
-                c.fill = make_fill(p_fill)
-                c.font = Font(bold=True, size=10, color=p_font, name='Calibri')
+        # Merge Col 8 & 9 for Work Duration
+        ws.merge_cells(start_row=current_row, start_column=8, end_row=current_row, end_column=9)
+        c_dur = ws.cell(row=current_row, column=8, value=format_minutes_duration(s['total_minutes']))
+        c_dur.border = thin_border
+        c_dur.font = Font(bold=True, size=9.5, name='Calibri')
+        c_dur.fill = make_fill(base_fill)
+        c_dur.alignment = Alignment(horizontal='center', vertical='center')
+        ws.cell(row=current_row, column=9).border = thin_border
 
         ws.row_dimensions[current_row].height = 20
         current_row += 1
 
-    # Company Grand Total Row
-    company_avg_pct = round((company_tot_present / company_tot_working * 100), 1) if company_tot_working > 0 else 0.0
-
+    # Company Grand Total Row (No Percentage)
     ws.merge_cells(start_row=current_row, start_column=1, end_row=current_row, end_column=3)
-    c_tot_label = ws.cell(row=current_row, column=1, value="🏢  COMPANY OVERALL TOTALS & AVERAGES:")
+    c_tot_label = ws.cell(row=current_row, column=1, value="🏢  COMPANY OVERALL TOTALS:")
     c_tot_label.font = Font(bold=True, size=10.5, color=NAVY_HEADER_FG, name='Calibri')
     c_tot_label.alignment = Alignment(horizontal='left', vertical='center', indent=1)
 
@@ -661,14 +647,21 @@ def build_monthly_daily_attendance_workbook(
         (5, company_tot_present),
         (6, company_tot_leaves),
         (7, company_tot_absent),
-        (8, format_minutes_duration(company_tot_minutes)),
-        (9, f"{company_avg_pct}%")
     ]
 
     for col_idx, val in c_tot_vals:
         c = ws.cell(row=current_row, column=col_idx, value=val)
         c.font = Font(bold=True, size=10.5, color=NAVY_HEADER_FG, name='Calibri')
         c.alignment = Alignment(horizontal='center', vertical='center')
+        c.border = thin_border
+
+    # Merge Col 8 & 9 for Company Grand Total Work Duration
+    ws.merge_cells(start_row=current_row, start_column=8, end_row=current_row, end_column=9)
+    c_dur_tot = ws.cell(row=current_row, column=8, value=format_minutes_duration(company_tot_minutes))
+    c_dur_tot.font = Font(bold=True, size=10.5, color=NAVY_HEADER_FG, name='Calibri')
+    c_dur_tot.alignment = Alignment(horizontal='center', vertical='center')
+    c_dur_tot.border = thin_border
+    ws.cell(row=current_row, column=9).border = thin_border
 
     for col_idx in range(1, TOTAL_COLS + 1):
         cell = ws.cell(row=current_row, column=col_idx)
