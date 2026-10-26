@@ -1318,6 +1318,65 @@ async function loadMonthlyReport() {
   }
 }
 
+async function downloadAllEmployeesDailyAttendanceXLSX() {
+  const monthSelect = document.getElementById('monthlyReportMonthSelect');
+  const month = (monthSelect && monthSelect.value) ? monthSelect.value : (window.currentMonthlyReportMonth || new Date().toISOString().slice(0, 7));
+
+  const btn = document.getElementById('btnDownloadDailyAttendanceXLSX');
+  const originalText = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span>⏳</span> Generating XLSX...';
+  }
+
+  toast(`Generating Daily Attendance XLSX for ${month}...`, 'info');
+
+  try {
+    const userId = localStorage.getItem('userId') || '';
+    const role = localStorage.getItem('role') || '';
+    const endpoint = `/api/admin/monthly-daily-attendance/export?month=${encodeURIComponent(month)}&auth_user_id=${encodeURIComponent(userId)}&auth_user_role=${encodeURIComponent(role)}`;
+    const url = (typeof API_BASE !== 'undefined' ? API_BASE : '') + endpoint;
+
+    const res = await fetch(url, {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        'X-User-Id': userId,
+        'X-User-Role': role
+      }
+    });
+
+    if (!res.ok) {
+      let errMsg = `Server returned status ${res.status}`;
+      try {
+        const errJson = await res.json();
+        if (errJson && errJson.message) errMsg = errJson.message;
+      } catch (_) {}
+      throw new Error(errMsg);
+    }
+
+    const blob = await res.blob();
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `CGS_Daily_Attendance_All_Employees_${month}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(downloadUrl);
+
+    toast(`Successfully downloaded Daily Attendance XLSX for ${month}!`, 'success');
+  } catch (err) {
+    console.error('Error downloading daily attendance XLSX:', err);
+    toast(`Failed to download XLSX: ${err.message}`, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalText;
+    }
+  }
+}
+
 function downloadMonthlyReportExcel() {
   const report = window.currentMonthlyReport;
   const month = window.currentMonthlyReportMonth;

@@ -254,9 +254,12 @@
           <div class="card">
             <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <h3>Monthly Attendance Report</h3>
-              <div style="display:flex; align-items:center; gap:10px;">
-                <button class="btn btn-success" onclick="downloadMonthlyReportExcel()" style="padding: 6px 12px; font-size: 0.9rem; background: #00b09b; border: none; color: white; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 5px;">
-                  <span style="font-size: 1.1rem;">📊</span> Download Excel
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <button class="btn btn-primary" id="btnDownloadDailyAttendanceXLSX" onclick="downloadAllEmployeesDailyAttendanceXLSX()" style="padding: 6px 14px; font-size: 0.9rem; background: linear-gradient(135deg, #1f3a5f 0%, #2e86ab 100%); border: none; color: white; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 600; box-shadow: 0 2px 4px rgba(0,0,0,0.12);">
+                  <span style="font-size: 1.05rem;">📑</span> Download Daily Attendance (All Employees XLSX)
+                </button>
+                <button class="btn btn-outline" onclick="downloadMonthlyReportExcel()" style="padding: 6px 12px; font-size: 0.9rem; border: 1px solid #2e86ab; color: #1f3a5f; background: white; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 5px; font-weight: 500;">
+                  <span style="font-size: 1.05rem;">📊</span> Monthly Summary (CSV)
                 </button>
                 <select class="form-select" id="monthlyReportMonthSelect" onchange="loadMonthlyReport()" style="width:auto; min-width:160px;"></select>
               </div>
@@ -624,9 +627,9 @@
   <!-- Scripts -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-  <script src="/js/api.js?v=20260919"></script>
-  <script src="/js/auth.js?v=20260919"></script>
-  <script src="/js/common.js?v=20260919"></script>
-  <script src="/js/admin-app.js?v=20260919"></script>
+  <script src="/js/api.js?v=20261026"></script>
+  <script src="/js/auth.js?v=20261026"></script>
+  <script src="/js/common.js?v=20261026"></script>
+  <script src="/js/admin-app.js?v=20261026"></script>
 </body>
 </html>

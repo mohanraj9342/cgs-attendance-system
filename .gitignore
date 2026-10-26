@@ -93,3 +93,9 @@ frontend/.vercel/
 # Database Schema Files
 # ========================
 *.sql
+
+# ========================
+# Exported Spreadsheets
+# ========================
+*.xlsx
+

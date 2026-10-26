@@ -255,13 +255,13 @@ def date_format(date_obj, format='%Y-%m-%d'):
 UPLOAD_FOLDER = os.path.join(os.getcwd(), 'static', 'attendance_photos')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-# Helper to get authenticated user ID from session or header
+# Helper to get authenticated user ID from session, header, or query param
 def get_auth_user_id():
-    return session.get('user_id') or request.headers.get('X-User-Id')
+    return session.get('user_id') or request.headers.get('X-User-Id') or request.args.get('auth_user_id')
 
-# Helper to get authenticated user role from session or header
+# Helper to get authenticated user role from session, header, or query param
 def get_auth_user_role():
-    role = session.get('role') or request.headers.get('X-User-Role')
+    role = session.get('role') or request.headers.get('X-User-Role') or request.args.get('auth_user_role')
     return (str(role).lower().strip()) if role else ''
 
 # ✅ Admin login required decorator
@@ -1715,6 +1715,10 @@ def export_monthly_attendance_xlsx():
 
         today = date.today()
 
+        mode = request.args.get('mode') or request.args.get('type')
+        if mode == 'daily':
+            return export_monthly_daily_attendance_xlsx()
+
         # ---- Parse date range ----
         from_month_str = request.args.get('from_month', f"{today.year}-01")
         to_month_str   = request.args.get('to_month',   today.strftime('%Y-%m'))
@@ -2068,6 +2072,118 @@ def export_monthly_attendance_xlsx():
 
     except Exception as e:
         logger.error(f"[XLSX Export] Error: {e}", exc_info=True)
+        return jsonify({'success': False, 'message': f'Export failed: {str(e)}'}), 500
+
+# ====================== ALL EMPLOYEES DAILY ATTENDANCE XLSX EXPORT ======================
+
+@app.route('/api/admin/monthly-daily-attendance/export', methods=['GET'])
+@admin_required
+def export_monthly_daily_attendance_xlsx():
+    """
+    Export all employees' complete daily attendance of the month into a single XLSX sheet,
+    with each employee's daily attendance records followed by the next employee,
+    and a consolidated monthly summary table for all employees at the end.
+
+    Query parameters:
+      - month : Target month in YYYY-MM format (e.g. 2026-10). Defaults to current month.
+    """
+    try:
+        import io
+        from flask import send_file
+        from export_monthly_daily_attendance import build_monthly_daily_attendance_workbook
+
+        today = date.today()
+        month_str = request.args.get('month') or request.args.get('to_month') or today.strftime('%Y-%m')
+        try:
+            target_year, target_month = int(month_str.split('-')[0]), int(month_str.split('-')[1])
+        except (ValueError, IndexError):
+            return jsonify({'success': False, 'message': 'Invalid month format. Use YYYY-MM'}), 400
+
+        first_day = date(target_year, target_month, 1)
+        last_day  = date(target_year, target_month, calendar.monthrange(target_year, target_month)[1])
+
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        # 1. Holidays
+        cursor.execute("""
+            SELECT holiday_name, holiday_date FROM holidays
+            WHERE holiday_date BETWEEN %s AND %s
+        """, (first_day, last_day))
+        holidays = cursor.fetchall()
+
+        # 2. Employees (include active staff who joined by or during the month)
+        cursor.execute("""
+            SELECT user_id, employee_name, username, department, role, work_mode, created_at
+            FROM users
+            WHERE role IN ('employee', 'parttime')
+              AND (deleted_at IS NULL OR deleted_at >= %s)
+            ORDER BY employee_name ASC
+        """, (first_day,))
+        employees = cursor.fetchall()
+
+        # 3. Attendance records with all session times and locations
+        cursor.execute("""
+            SELECT attendance_id, user_id, date, check_in_time, check_out_time, duration_minutes,
+                   check_in_address, check_out_address,
+                   s2_check_in_time, s2_check_out_time, s3_check_in_time, s3_check_out_time,
+                   status, attendance_type
+            FROM attendance
+            WHERE date BETWEEN %s AND %s
+        """, (first_day, last_day))
+        attendance_records = cursor.fetchall()
+
+        # 4. Approved Leaves
+        cursor.execute("""
+            SELECT user_id, leave_type, start_date, end_date, status, is_half_day, half_day_period
+            FROM leave_requests
+            WHERE status IN ('approved', 'Approved')
+              AND start_date <= %s AND end_date >= %s
+        """, (last_day, first_day))
+        leaves = cursor.fetchall()
+
+        # 5. Approved Remote / WFH requests
+        remote_requests = []
+        try:
+            cursor.execute("""
+                SELECT user_id, start_date, end_date, status
+                FROM remote_work_requests
+                WHERE status IN ('approved', 'Approved')
+                  AND start_date <= %s AND end_date >= %s
+            """, (last_day, first_day))
+            remote_requests = cursor.fetchall()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+
+        conn.close()
+
+        wb = build_monthly_daily_attendance_workbook(
+            employees=employees,
+            attendance_records=attendance_records,
+            holidays=holidays,
+            leaves=leaves,
+            remote_requests=remote_requests,
+            target_year=target_year,
+            target_month=target_month
+        )
+
+        output = io.BytesIO()
+        wb.save(output)
+        output.seek(0)
+
+        filename = f"CGS_Daily_Attendance_All_Employees_{month_str}.xlsx"
+        return send_file(
+            output,
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            as_attachment=True,
+            download_name=filename
+        )
+
+    except Exception as e:
+        logger.error(f"[Daily XLSX Export] Error: {e}", exc_info=True)
         return jsonify({'success': False, 'message': f'Export failed: {str(e)}'}), 500
 
 @app.route('/api/admin/settings', methods=['GET'])
