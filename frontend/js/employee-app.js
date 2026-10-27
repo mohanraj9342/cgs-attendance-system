@@ -18,9 +18,13 @@ function getStatusBadge(status) {
 
 // -- Init --
 document.addEventListener('DOMContentLoaded', () => {
-  requireAuth();
-  requireEmployee();
+  if (typeof requireAuth === 'function' && !requireAuth()) return;
+  if (typeof requireEmployee === 'function' && !requireEmployee()) return;
   const user = getCurrentUser();
+  if (user.role === 'admin') {
+    window.location.replace('/admin.html');
+    return;
+  }
   document.getElementById('sidebarUserName').textContent = user.employeeName || user.username;
   document.getElementById('userAvatar').textContent = (user.employeeName || user.username || 'E')[0].toUpperCase();
 
@@ -28,9 +32,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const roleLabel = document.getElementById('sidebarUserRole');
   if (roleLabel) roleLabel.textContent = (user.role || 'employee').toUpperCase();
 
-  // Update portal label if admin is viewing the employee dashboard
   const portalLabel = document.getElementById('sidebarPortalLabel');
-  if (portalLabel && user.role === 'admin') portalLabel.textContent = 'Admin Portal';
+  if (portalLabel) portalLabel.textContent = 'Employee Portal';
   
   fetchHolidaysForDatePickers().then(() => {
     initHolidayDatePickers();

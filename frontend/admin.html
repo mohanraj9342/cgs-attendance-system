@@ -7,6 +7,19 @@
   <link rel="stylesheet" href="/css/styles.css?v=20260919">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <script>
+    (function() {
+      try {
+        var uid = localStorage.getItem('userId');
+        var role = (localStorage.getItem('role') || localStorage.getItem('cgs_role') || '').toLowerCase().trim();
+        if (!uid) {
+          window.location.replace('/');
+        } else if (role && role !== 'admin') {
+          window.location.replace('/dashboard.html');
+        }
+      } catch(e) {}
+    })();
+  </script>
 </head>
 <body>
   <div class="app-layout">

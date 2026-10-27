@@ -106,8 +106,10 @@
 
     // Check if already logged in
     if (isLoggedIn()) {
-      console.log("[Login] User already logged in, redirecting to dashboard");
-      window.location.href = "/dashboard.html";
+      const user = getCurrentUser();
+      const userRole = (user.role || '').toLowerCase().trim();
+      console.log("[Login] User already logged in, redirecting to", userRole === "admin" ? "/admin.html" : "/dashboard.html");
+      window.location.replace(userRole === "admin" ? "/admin.html" : "/dashboard.html");
     }
 
     // Toggle form visibility
@@ -174,9 +176,10 @@
         if (result && result.success) {
           console.log("[Login] Login successful, redirecting...");
           showSuccess("Login successful! Redirecting...");
+          const normalizedRole = (role || '').toLowerCase().trim();
           setTimeout(() => {
-            window.location.href = role === "admin" ? "/admin.html" : "/dashboard.html";
-          }, 1000);
+            window.location.replace(normalizedRole === "admin" ? "/admin.html" : "/dashboard.html");
+          }, 600);
         } else {
           const errorMsg = (result && (result.message || result.error)) || "username or password is wrong";
           console.error("[Login] Login failed:", errorMsg);

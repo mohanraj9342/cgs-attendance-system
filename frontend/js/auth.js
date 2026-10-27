@@ -9,10 +9,12 @@ function isLoggedIn() {
 
 // Get current user info
 function getCurrentUser() {
+  const rawRole = localStorage.getItem("role") || localStorage.getItem("cgs_role") || "";
+  const role = rawRole ? rawRole.toString().toLowerCase().trim() : "";
   return {
     userId: localStorage.getItem("userId"),
     username: localStorage.getItem("username"),
-    role: localStorage.getItem("role"),
+    role: role,
     employeeName: localStorage.getItem("employeeName"),
     createdAt: localStorage.getItem("createdAt")
   };
@@ -22,26 +24,42 @@ function getCurrentUser() {
 function requireAuth() {
   if (!isLoggedIn()) {
     window.location.href = "/";
+    return false;
   }
+  return true;
 }
 
-// Redirect to login if not admin
+// Redirect to login or employee dashboard if not admin
 function requireAdmin() {
   const user = getCurrentUser();
-  if (user.role !== "admin") {
+  if (!user.userId) {
     window.location.href = "/";
+    return false;
   }
+  if (user.role !== "admin") {
+    window.location.replace("/dashboard.html");
+    return false;
+  }
+  return true;
 }
 
-// Redirect to dashboard if not employee
+// Redirect to admin portal if admin, or login if not authenticated
 function requireEmployee() {
   const user = getCurrentUser();
   if (!user.userId) {
     window.location.href = "/";
+    return false;
   }
-  if (user.role !== "employee" && user.role !== "admin" && user.role !== "parttime") {
+  if (user.role === "admin") {
+    // Admin belongs on admin.html, redirect immediately!
+    window.location.replace("/admin.html");
+    return false;
+  }
+  if (user.role !== "employee" && user.role !== "parttime") {
     window.location.href = "/";
+    return false;
   }
+  return true;
 }
 
 // Update user display in header/navbar

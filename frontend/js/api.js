@@ -108,9 +108,11 @@ async function login(username, password, role) {
   
   if (result.data && result.data.success) {
     // Store user data in localStorage (backend returns at top level of result.data)
+    const normalizedRole = (result.data.role || role || '').toString().toLowerCase().trim();
     localStorage.setItem("userId", result.data.user_id || username);
     localStorage.setItem("username", result.data.username || username);
-    localStorage.setItem("role", result.data.role || role);
+    localStorage.setItem("role", normalizedRole);
+    localStorage.setItem("cgs_role", normalizedRole);
     localStorage.setItem("employeeName", result.data.employee_name || "");
     // Return success WITH the user data so handleLogin can access it
     const returnValue = { success: true, data: result.data, message: "Login successful" };

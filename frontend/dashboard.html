@@ -8,6 +8,16 @@
   <link rel="stylesheet" href="/css/styles.css?v=20261020-1">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <script>
+    (function() {
+      try {
+        var role = (localStorage.getItem('role') || localStorage.getItem('cgs_role') || '').toLowerCase().trim();
+        if (role === 'admin') {
+          window.location.replace('/admin.html');
+        }
+      } catch(e) {}
+    })();
+  </script>
 </head>
 <body>
   <div class="app-layout">

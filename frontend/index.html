@@ -317,11 +317,12 @@
                 console.log("[Index] result.data type:", typeof result.data);
                 console.log("[Index] result.data keys:", result.data ? Object.keys(result.data) : "NULL");
                 
+                const normalizedRole = (result.data.role || role || '').toString().toLowerCase().trim();
                 const userInfo = {
                     userId: result.data.user_id,
                     username: result.data.username,
                     employeeName: result.data.employee_name,
-                    role: result.data.role,
+                    role: normalizedRole,
                     createdAt: result.data.created_at
                 };
                 
@@ -331,23 +332,23 @@
                 localStorage.setItem("userId", userInfo.userId);
                 localStorage.setItem("username", userInfo.username);
                 localStorage.setItem("employeeName", userInfo.employeeName);
-                localStorage.setItem("role", userInfo.role);
+                localStorage.setItem("role", normalizedRole);
                 localStorage.setItem("createdAt", userInfo.createdAt);
                 
                 // Also store as cgs_user for compatibility
                 localStorage.setItem("cgs_user", JSON.stringify(userInfo));
-                localStorage.setItem("cgs_role", userInfo.role);
+                localStorage.setItem("cgs_role", normalizedRole);
 
                 showMessage(`Welcome ${userInfo.employeeName || username}!`, "success");
 
                 // Redirect based on role - add delay to ensure cookies are set
                 setTimeout(() => {
-                    if (userInfo.role === "admin") {
-                        window.location.href = "/admin.html";
+                    if (normalizedRole === "admin") {
+                        window.location.replace("/admin.html");
                     } else {
-                        window.location.href = "/dashboard.html";
+                        window.location.replace("/dashboard.html");
                     }
-                }, 500);
+                }, 400);
 
             } catch (error) {
                 showMessage("Login error: " + error.message, "error");
@@ -361,10 +362,11 @@
         document.addEventListener('DOMContentLoaded', async () => {
             if (isLoggedIn()) {
                 const user = getCurrentUser();
-                if (user.role === 'admin') {
-                    window.location.href = '/admin.html';
+                const role = (user.role || '').toLowerCase().trim();
+                if (role === 'admin') {
+                    window.location.replace('/admin.html');
                 } else {
-                    window.location.href = '/dashboard.html';
+                    window.location.replace('/dashboard.html');
                 }
             }
         });
