@@ -16,14 +16,20 @@ async function apiCall(endpoint, options = {}) {
   const customHeaders = options.headers || {};
   delete options.headers;
 
+  const authToken = localStorage.getItem("authToken");
+  const defaultHeaders = {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+  if (authToken) {
+    defaultHeaders["Authorization"] = `Bearer ${authToken}`;
+  }
+
   const defaultOptions = {
     method,
     credentials: "include", // Include cookies for session auth
     headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      "X-User-Id": localStorage.getItem("userId") || "",
-      "X-User-Role": localStorage.getItem("role") || "",
+      ...defaultHeaders,
       ...customHeaders
     }
   };
@@ -50,6 +56,7 @@ async function apiCall(endpoint, options = {}) {
       
       
       if (!response.ok && response.status === 401 && !url.includes('/login')) {
+        localStorage.removeItem("authToken");
         localStorage.removeItem("userId");
         localStorage.removeItem("username");
         localStorage.removeItem("role");
@@ -107,7 +114,10 @@ async function login(username, password, role) {
   }
   
   if (result.data && result.data.success) {
-    // Store user data in localStorage (backend returns at top level of result.data)
+    // Store signed token + user metadata in localStorage
+    if (result.data.token) {
+      localStorage.setItem("authToken", result.data.token);
+    }
     localStorage.setItem("userId", result.data.user_id || username);
     localStorage.setItem("username", result.data.username || username);
     localStorage.setItem("role", result.data.role || role);
@@ -125,6 +135,7 @@ async function login(username, password, role) {
  * Logout
  */
 async function logout() {
+  localStorage.removeItem("authToken");
   localStorage.removeItem("userId");
   localStorage.removeItem("username");
   localStorage.removeItem("role");

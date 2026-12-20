@@ -182,8 +182,5 @@ CREATE TABLE IF NOT EXISTS holidays (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 12. Insert Demo Users (Passwords are hashed with scrypt for Flask compatibility)
--- [REDACTED DEMO ADMIN]
--- [REDACTED DEMO EMPLOYEE]
--- [REDACTED DEMO EMPLOYEE]
--- [REDACTED DEMO EMPLOYEE]
+-- 12. Insert Demo Users (Optional: generate hashes with werkzeug.security.generate_password_hash)
+-- INSERT INTO users (username, password, employee_name, role) VALUES ('admin', '<scrypt-or-pbkdf2-hash>', 'System Admin', 'admin') ON CONFLICT (username) DO NOTHING;

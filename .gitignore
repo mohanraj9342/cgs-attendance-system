@@ -90,6 +90,8 @@ frontend/.vercel/
 .vercel/
 
 # ========================
-# Database Schema Files
+# Database Schema Files & Local Admin Helpers
 # ========================
 *.sql
+add_secret_admin.py
+inspect_schema.py

@@ -1,10 +1,13 @@
-from flask import Flask, request, redirect, url_for, session, jsonify, flash
+from flask import Flask, request, redirect, url_for, session, jsonify, flash, g
 import psycopg2
 import psycopg2.extras
 import os
 from datetime import datetime, date, timedelta, time as dt_time
 from zoneinfo import ZoneInfo
 import base64
+import hmac
+import hashlib
+import time as _time_mod
 import requests
 import json
 import math
@@ -54,7 +57,7 @@ except ImportError:
 frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
 CORS(app, supports_credentials=True, resources={r"/*": {
     "origins": [frontend_url, "http://localhost:3000", "http://localhost:5000", "https://cgs-attendance-system.vercel.app", "https://login.cgs-green.com"],
-    "allow_headers": ["Content-Type", "X-CSRFToken", "X-Requested-With", "Accept", "Authorization", "X-User-Id", "X-User-Role", "X-Username"]
+    "allow_headers": ["Content-Type", "X-CSRFToken", "X-Requested-With", "Accept", "Authorization"]
 }})
 
 # ✅ Secret Key — MUST be set via environment variable in production
@@ -108,18 +111,15 @@ def after_request(response):
         'https://login.cgs-green.com'
     ]
     
-    # Check if origin is allowed
-    is_allowed = False
-    if origin:
-        if origin in allowed_origins or origin.endswith('.vercel.app') or 'vercel' in origin:
-            is_allowed = True
+    # Check if origin is allowed (strict exact-match allowlist)
+    is_allowed = bool(origin and origin in allowed_origins)
     
     if is_allowed or not origin:
         target_origin = origin if origin else 'https://cgs-attendance-system.vercel.app'
         response.headers['Access-Control-Allow-Origin'] = target_origin
         response.headers['Access-Control-Allow-Credentials'] = 'true'
         response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
-        response.headers['Access-Control-Allow-Headers'] = 'Content-Type, X-CSRFToken, X-Requested-With, Accept, Authorization, X-User-Id, X-User-Role, X-Username'
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type, X-CSRFToken, X-Requested-With, Accept, Authorization'
     
     return response
 
@@ -274,14 +274,67 @@ def date_format(date_obj, format='%Y-%m-%d'):
 UPLOAD_FOLDER = os.path.join(os.getcwd(), 'static', 'attendance_photos')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-# Helper to get authenticated user ID from session or header
-def get_auth_user_id():
-    return session.get('user_id') or request.headers.get('X-User-Id')
+# ✅ Signed Bearer Token Helpers (for cross-origin clients where 3rd-party cookies are blocked)
+def create_auth_token(user_id, role, username, expires_in=7 * 86400):
+    """Create an HMAC-SHA256 signed auth token."""
+    payload = {
+        'uid': str(user_id),
+        'role': str(role),
+        'usr': str(username),
+        'exp': int(_time_mod.time()) + expires_in,
+    }
+    payload_b64 = base64.urlsafe_b64encode(json.dumps(payload, separators=(',', ':')).encode('utf-8')).decode('ascii').rstrip('=')
+    secret = str(app.config['SECRET_KEY']).encode('utf-8')
+    sig_b64 = base64.urlsafe_b64encode(hmac.new(secret, payload_b64.encode('ascii'), hashlib.sha256).digest()).decode('ascii').rstrip('=')
+    return f"{payload_b64}.{sig_b64}"
 
-# Helper to get authenticated user role from session or header
+def get_auth_token_payload():
+    """Verify and return the Bearer token payload for the current request, or None."""
+    if hasattr(g, '_auth_token_payload'):
+        return g._auth_token_payload
+    g._auth_token_payload = None
+    auth_header = request.headers.get('Authorization', '')
+    if not auth_header.startswith('Bearer '):
+        return None
+    token = auth_header[7:].strip()
+    if '.' not in token:
+        return None
+    try:
+        payload_b64, sig_b64 = token.split('.', 1)
+        secret = str(app.config['SECRET_KEY']).encode('utf-8')
+        expected_sig = base64.urlsafe_b64encode(hmac.new(secret, payload_b64.encode('ascii'), hashlib.sha256).digest()).decode('ascii').rstrip('=')
+        if not hmac.compare_digest(sig_b64, expected_sig):
+            return None
+        padded = payload_b64 + '=' * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded).decode('utf-8'))
+        if int(payload.get('exp', 0)) < int(_time_mod.time()):
+            return None
+        g._auth_token_payload = payload
+        return payload
+    except Exception:
+        return None
+
+# Helper to get authenticated user ID from session or verified Bearer token
+def get_auth_user_id():
+    if session.get('user_id'):
+        return session.get('user_id')
+    payload = get_auth_token_payload()
+    return payload.get('uid') if payload else None
+
+# Helper to get authenticated user role from session or verified Bearer token
 def get_auth_user_role():
-    role = session.get('role') or request.headers.get('X-User-Role')
+    role = session.get('role')
+    if not role:
+        payload = get_auth_token_payload()
+        role = payload.get('role') if payload else None
     return (str(role).lower().strip()) if role else ''
+
+# Helper to get authenticated username from session or verified Bearer token
+def get_auth_username():
+    if session.get('username'):
+        return session.get('username')
+    payload = get_auth_token_payload()
+    return payload.get('usr') if payload else None
 
 # ✅ Admin login required decorator
 def admin_required(f):
@@ -698,8 +751,10 @@ def login():
 
             # Return JSON for API requests, redirect for form submissions
             if is_json_request:
+                token = create_auth_token(user['user_id'], user['role'], user['username'])
                 return jsonify({
                     'success': True,
+                    'token': token,
                     'user_id': user['user_id'],
                     'username': user['username'],
                     'role': user['role'],
@@ -773,7 +828,7 @@ def get_session():
         'success': True,
         'session': {
             'user_id': user_id or session.get('user_id'),
-            'username': session.get('username') or request.headers.get('X-Username'),
+            'username': get_auth_username(),
             'role': get_auth_user_role() or session.get('role'),
             'employee_name': session.get('employee_name'),
             'work_from_time': work_from_time if (get_auth_user_role() or session.get('role')) != 'parttime' else None,

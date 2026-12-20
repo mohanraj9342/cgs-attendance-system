@@ -305,7 +305,10 @@
             let holidays = [];
             try {
                 const API_BASE = window.location.hostname === 'localhost' ? 'http://localhost:5000' : 'https://cgs-attendance-system-m6q6.onrender.com';
-                const resp = await fetch(API_BASE + '/api/employee/holidays', { credentials: 'include', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' } });
+                const authToken = localStorage.getItem('authToken');
+                const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+                if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+                const resp = await fetch(API_BASE + '/api/employee/holidays', { credentials: 'include', headers });
                 if (resp.ok) {
                     const json = await resp.json();
                     if (json.success && json.data) holidays = (json.data.holidays || []).map(h => h.holiday_date);
